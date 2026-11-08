@@ -1,46 +1,79 @@
 # gdg-gills
 
-GDGoC Gachon이 제공하는 에이전트 스킬 모음. CLI 하나로 원하는 프로젝트의 Claude Code, Codex에 설치한다.
+GDGoC Gachon의 에이전트 스킬을 내 프로젝트의 Claude Code와 Codex에 한 번에 설치하는 도구입니다.
 
 ## 설치
 
-[uv](https://docs.astral.sh/uv/)만 있으면 된다. 레포를 클론하지 않는다.
+1. git과 uv가 필요합니다. uv가 없다면 설치합니다.
+
+   ```bash
+   # macOS, Linux
+   curl -LsSf https://astral.sh/uv/install.sh | sh
+
+   # Windows (PowerShell)
+   powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+   ```
+
+2. 스킬을 설치할 프로젝트의 루트 폴더에서 실행합니다. 레포를 클론할 필요는 없습니다.
+
+   ```bash
+   uvx --from git+https://github.com/GDGoC-Gachon/gdg-gills gills init
+   ```
+
+`gills init` 뒤에 붙일 수 있는 옵션은 다음과 같습니다.
+
+| 옵션 | 설명 | 예시 |
+|---|---|---|
+| 대상 경로 | 현재 폴더 대신 지정한 폴더에 설치합니다 | `gills init ../my-project` |
+| `--agent` | 설치할 에이전트를 `claude`, `codex` 중에서 고릅니다. 쉼표로 여럿을 적을 수 있고, 생략하면 둘 다 설치합니다 | `gills init --agent codex` |
+
+## 설치 확인
+
+설치가 끝나면 프로젝트에 다음이 생깁니다.
+
+| 에이전트 | 스킬 폴더 | 스킬 목록이 적히는 파일 |
+|---|---|---|
+| Claude Code | `.claude/skills/g-<스킬 이름>/` | `CLAUDE.md` |
+| Codex | `.agents/skills/g-<스킬 이름>/` | `AGENTS.md` |
+
+스킬은 Claude Code에서 `/g-exam-quizbank-html`, Codex에서 `$g-exam-quizbank-html`처럼 부릅니다. 스킬이 보이지 않으면 에이전트 세션을 새로 엽니다.
+
+## 업데이트
+
+설치 명령에 `--refresh`를 붙여 다시 실행합니다. uv에 남아 있는 이전 버전 대신 최신 스킬을 받습니다.
 
 ```bash
-# 현재 폴더에 Claude Code, Codex용으로 설치
-uvx --from git+https://github.com/GDGoC-Gachon/gdg-gills gills init
-
-# 대상 경로와 에이전트 지정
-uvx --from git+https://github.com/GDGoC-Gachon/gdg-gills gills init ../my-project --agent claude
+uvx --refresh --from git+https://github.com/GDGoC-Gachon/gdg-gills gills init
 ```
 
-특정 버전으로 고정하려면 URL 끝에 태그를 붙인다: `git+https://github.com/GDGoC-Gachon/gdg-gills@v0.1.0`
-
-| 에이전트 | 설치 위치 | 관리 블록 |
-|---|---|---|
-| `claude` | `.claude/skills/g-<name>/` | `CLAUDE.md` |
-| `codex` | `.agents/skills/g-<name>/` | `AGENTS.md` |
-
-관리 블록은 `<!-- BEGIN gills (managed) -->`부터 `<!-- END gills (managed) -->`까지이며 설치한 스킬 목록과 호출명을 담는다. `init`마다 통째로 다시 쓰므로 블록 밖에 작성한다.
-
-`g-` 접두어는 gills 전용이다. `init`은 이 접두어로 시작하지만 현재 스킬 목록에 없는 항목을 지우므로, 직접 만든 스킬에는 `g-`를 붙이지 않는다. 스킬 폴더 자체가 심볼릭 링크면 정리를 건너뛴다.
-
-## 스킬 형식
-
-스킬 하나는 `skills/<name>/` 폴더 하나다. CLI는 이 폴더만 읽는다.
-
-- `SKILL.md`의 frontmatter는 `name`, `description` 두 키만 쓴다. 다른 키가 있으면 Codex가 스킬을 목록에서 뺀다.
-- `name`은 폴더명과 같고 `^[a-z0-9-]+$`를 따른다. 설치될 때 `g-<name>`이 된다.
-- `references/`, `scripts/`, `assets/` 같은 보조 파일은 자유롭게 둔다. 본문에서는 `<스킬폴더>/scripts/build.py`처럼 스킬 폴더 기준 상대 경로로 가리킨다.
-
-## 스킬 목록
-
-| 이름 | 설명 |
-|---|---|
-| `exam-quizbank-html` | 강의자료와 시험 공지로 오프라인 단일 HTML 문제은행을 만든다 |
-
-## 개발
+특정 시점의 스킬로 고정하려면 URL 끝에 커밋 SHA를 붙입니다. 그 시점 뒤에 추가된 스킬은 설치되지 않고, 이미 있었다면 지워집니다.
 
 ```bash
-uv run pytest
+uvx --from git+https://github.com/GDGoC-Gachon/gdg-gills@<커밋 SHA> gills init
+```
+
+## 주의할 점
+
+- 스킬 폴더 안에서 `g-`로 시작하는 항목은 gills가 관리합니다. 설치할 때마다 현재 제공 목록에 없는 `g-` 항목(폴더, 파일, 링크)을 지우므로, 직접 만든 스킬에는 `g-`를 붙이지 않습니다.
+- `CLAUDE.md`와 `AGENTS.md`에서 `<!-- BEGIN gills (managed) -->`부터 `<!-- END gills (managed) -->`까지는 설치할 때마다 새로 쓰입니다. 직접 쓰는 내용은 이 블록 밖에 둡니다.
+
+## 제공하는 스킬
+
+| 스킬 | 하는 일 |
+|---|---|
+| `exam-quizbank-html` | 강의자료와 시험 공지로 오프라인에서 열리는 문제은행 HTML을 만듭니다 |
+
+## 스킬 추가하기
+
+스킬 하나는 `skills/<스킬 이름>/` 폴더 하나입니다.
+
+- `SKILL.md`의 frontmatter에는 `name`과 `description`만 씁니다.
+- `name`은 폴더 이름과 같아야 하고, 64자 이하로 소문자와 숫자를 하이픈으로 잇습니다.
+- `description`은 1024자 이하로 씁니다.
+- `references/`, `scripts/`, `assets/` 같은 보조 파일은 자유롭게 둡니다. 본문에서는 `<스킬폴더>/scripts/build.py`처럼 스킬 폴더 기준 경로로 가리킵니다.
+
+PR을 올리면 형식 검사와 설치 테스트가 자동으로 실행됩니다. 로컬에서는 다음 명령으로 확인합니다.
+
+```bash
+uv run --locked pytest
 ```
