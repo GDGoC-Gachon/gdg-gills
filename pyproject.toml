@@ -21,3 +21,8 @@ packages = ["src/gills"]
 
 [tool.hatch.build.targets.sdist]
 include = ["src/gills", "skills", "README.md"]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]

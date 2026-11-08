@@ -38,3 +38,9 @@ uvx --from git+https://github.com/GDGoC-Gachon/gdg-gills gills init ../my-projec
 | 이름 | 설명 |
 |---|---|
 | `exam-quizbank-html` | 강의자료와 시험 공지로 오프라인 단일 HTML 문제은행을 만든다 |
+
+## 개발
+
+```bash
+uv run pytest
+```
