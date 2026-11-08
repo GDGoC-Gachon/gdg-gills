@@ -58,3 +58,17 @@ def install(skill: Path, target: Path, agent: str, names: set[str]) -> Path:
     shutil.copytree(skill, dest)
     (dest / "SKILL.md").write_text(skill_md, encoding="utf-8")
     return dest
+
+
+def prune(target: Path, agent: str, names: set[str]) -> list[Path]:
+    root = target / AGENT_DIRS[agent]
+    # 링크된 폴더는 다른 프로젝트와 공유될 수 있어 정리하지 않는다.
+    if root.is_symlink() or not root.is_dir():
+        return []
+    stale = [p for p in root.iterdir() if p.name.startswith(PREFIX) and p.name[len(PREFIX):] not in names]
+    for p in stale:
+        if p.is_symlink() or not p.is_dir():
+            p.unlink()
+        else:
+            shutil.rmtree(p)
+    return stale

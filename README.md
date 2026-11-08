@@ -21,6 +21,8 @@ uvx --from git+https://github.com/GDGoC-Gachon/gdg-gills gills init ../my-projec
 | `claude` | `.claude/skills/g-<name>/` |
 | `codex` | `.agents/skills/g-<name>/` |
 
+`g-` 접두어는 gills 전용이다. `init`은 이 접두어로 시작하지만 현재 스킬 목록에 없는 항목을 지우므로, 직접 만든 스킬에는 `g-`를 붙이지 않는다. 스킬 폴더 자체가 심볼릭 링크면 정리를 건너뛴다.
+
 ## 스킬 형식
 
 스킬 하나는 `skills/<name>/` 폴더 하나다. CLI는 이 폴더만 읽는다.
