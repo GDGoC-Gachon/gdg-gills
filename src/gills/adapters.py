@@ -9,48 +9,52 @@ AGENT_DIRS = {
 }
 # 이 밖의 키가 있으면 Codex가 스킬을 목록에서 뺀다.
 CODEX_KEYS = {"name", "description", "license", "allowed-tools", "metadata"}
+FRONTMATTER = re.compile(r"\A---\n(.*?)^---\n(.*)\Z", re.M | re.S)
 
 
 def split_frontmatter(text: str) -> tuple[list[tuple[str, list[str]]], str]:
-    _, frontmatter, body = text.split("---\n", 2)
-    fields: list[tuple[str, list[str]]] = []
-    for line in frontmatter.splitlines(keepends=True):
+    m = FRONTMATTER.match(text)
+    if not m:
+        raise ValueError("SKILL.md가 '---' frontmatter로 시작하지 않는다")
+    fields: list[tuple[str, list[str]]] = [("", [])]
+    for line in m.group(1).splitlines(keepends=True):
         key = re.match(r"([A-Za-z0-9_-]+):", line)
         if key:
             fields.append((key.group(1), [line]))
-        elif fields:
+        else:
             fields[-1][1].append(line)
-    return fields, body
+    return fields, m.group(2)
 
 
 def rewrite_paths(body: str, agent: str, names: set[str]) -> str:
     def repl(m: re.Match) -> str:
         name = m.group(1)
-        return f"{AGENT_DIRS[agent]}/{PREFIX}{name}/" if name in names else m.group(0)
+        return f"{AGENT_DIRS[agent]}/{PREFIX}{name}" if name in names else m.group(0)
 
-    body = re.sub(r"\.claude/skills/([a-z0-9-]+)/", repl, body)
+    body = re.sub(r"\.claude/skills/([a-z0-9-]+)(?![a-z0-9-])", repl, body)
     if agent == "codex":
         body = body.replace(".claude/skills/", ".agents/skills/")
     return body
 
 
-def transform(text: str, agent: str, names: set[str]) -> str:
+def transform(text: str, name: str, agent: str, names: set[str]) -> str:
     fields, body = split_frontmatter(text)
     lines: list[str] = []
     for key, value in fields:
         if key == "name":
-            value = [f"name: {PREFIX}{value[0].split(':', 1)[1].strip()}\n"]
-        elif agent == "codex" and key not in CODEX_KEYS:
+            value = [f"name: {PREFIX}{name}\n"]
+        elif agent == "codex" and key and key not in CODEX_KEYS:
             continue
         lines.extend(value)
     return "---\n" + "".join(lines) + "---\n" + rewrite_paths(body, agent, names)
 
 
 def install(skill: Path, target: Path, agent: str, names: set[str]) -> Path:
+    # 기존 설치본을 지우기 전에 변환해서, 정본이 잘못돼도 기존 설치본은 남게 한다.
+    skill_md = transform((skill / "SKILL.md").read_text(encoding="utf-8"), skill.name, agent, names)
     dest = target / AGENT_DIRS[agent] / f"{PREFIX}{skill.name}"
     if dest.exists():
         shutil.rmtree(dest)
     shutil.copytree(skill, dest)
-    skill_md = dest / "SKILL.md"
-    skill_md.write_text(transform(skill_md.read_text(encoding="utf-8"), agent, names), encoding="utf-8")
+    (dest / "SKILL.md").write_text(skill_md, encoding="utf-8")
     return dest
