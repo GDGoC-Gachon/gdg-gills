@@ -74,7 +74,7 @@ uvx --from git+https://github.com/GDGoC-Gachon/gdg-gills@<커밋 SHA> gills init
 
 | 스킬 | 하는 일 |
 |---|---|
-| `exam-quizbank-html` | 강의자료와 시험 공지로 오프라인에서 열리는 문제은행 HTML을 만듭니다 |
+| `exam-quizbank-html` | 학습 자료와 시험 공지로 오프라인에서 열리는 문제은행 HTML을 만듭니다 |
 
 ## 스킬 추가하기
 
