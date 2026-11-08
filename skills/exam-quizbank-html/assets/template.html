@@ -1,0 +1,509 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>문제은행</title>
+<style>
+/* ---------- 토큰 ---------- */
+:root{
+  --font: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", "Segoe UI", Roboto, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  /* 색: 텍스트가 올라가는 토큰은 WCAG AA(4.5:1) 대비를 만족하는 단계로 선택 */
+  --bg:#F0F1F2; --card:#FFFFFF; --ink:#161819; --ink-2:#575E64; --ink-3:#6D767E; --line:#E0E3E5; --line-2:#D3D6D9;
+  --brand:#0075F8; --accent:#005DC8; --accent-ink:#FFFFFF; --accent-soft:#E5F1FF;
+  --ok:#157347; --ok-soft:#E4FAF0; --bad:#C11A0E; --bad-soft:#FBEBED; --warn:#BA4303; --warn-soft:#FFF0E7; --status-ink:#FFFFFF;
+  --r:16px; --r-sm:10px; --shadow:0 4px 16px rgba(17,24,39,.10);
+}
+:root[data-theme="dark"]{
+  --bg:#161819; --card:#212427; --ink:#F0F1F2; --ink-2:#D3D6D9; --ink-3:#899199; --line:#2C2F32; --line-2:#575E64;
+  --brand:#1181F9; --accent:#B1D5FF; --accent-ink:#161819; --accent-soft:#17304F;
+  --ok:#5FE2A5; --ok-soft:#163626; --bad:#EA8791; --bad-soft:#3A1A1C; --warn:#FDA271; --warn-soft:#3A2416; --status-ink:#161819;
+  --shadow:0 4px 16px rgba(0,0,0,.45);
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --bg:#161819; --card:#212427; --ink:#F0F1F2; --ink-2:#D3D6D9; --ink-3:#899199; --line:#2C2F32; --line-2:#575E64;
+  --brand:#1181F9; --accent:#B1D5FF; --accent-ink:#161819; --accent-soft:#17304F;
+  --ok:#5FE2A5; --ok-soft:#163626; --bad:#EA8791; --bad-soft:#3A1A1C; --warn:#FDA271; --warn-soft:#3A2416; --status-ink:#161819;
+  --shadow:0 4px 16px rgba(0,0,0,.45);
+}}
+/* 임베드 폰트: Pretendard 1.3.9 (SIL OFL 1.1, (c) Kil Hyung-jin), KS X 1001 한글 2,350자 + 라틴 + 기호 서브셋, Regular/Bold */
+/*__FONT_FACE__*/
+:root{--font:"QB Sans","Pretendard Variable",Pretendard,-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif}
+
+/* ---------- 기본 ---------- */
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font);-webkit-text-size-adjust:100%}
+body{font-size:16px;line-height:1.5;min-height:100vh;min-height:100dvh;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);-webkit-tap-highlight-color:transparent}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:none;background:none;padding:0}
+button:disabled{cursor:default}
+:focus-visible{outline:2px solid var(--brand);outline-offset:2px;border-radius:6px}
+.hide{display:none !important}
+code{font-family:var(--mono);font-size:.92em;background:var(--accent-soft);padding:1px 6px;border-radius:5px}
+.wrap{max-width:680px;margin:0 auto;padding:16px 16px 48px}
+
+/* ---------- 헤더 ---------- */
+.top{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0 14px}
+.top h1{margin:0;font-size:17px;font-weight:700;line-height:1.3}
+.top .sub{font-size:12.5px;color:var(--ink-3);margin-top:2px}
+.icon-btn{width:44px;height:44px;display:inline-flex;align-items:center;justify-content:center;color:var(--ink-3);border-radius:10px}
+.icon-btn:hover{background:var(--accent-soft);color:var(--accent)}
+.icon-btn svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.icon-btn.on{color:var(--warn)}
+
+/* ---------- 버튼 ---------- */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 20px;border-radius:var(--r-sm);font-weight:700;font-size:16px;border:1px solid transparent;transition:transform .05s}
+.btn:active{transform:translateY(1px)}
+.btn.primary{background:var(--accent);color:var(--accent-ink);box-shadow:0 2px 6px rgba(17,24,39,.12)}
+.btn.ghost{background:var(--card);color:var(--ink);border-color:var(--line-2)}
+.btn.block{width:100%}
+.btn.sm{min-height:40px;padding:0 14px;font-size:14px}
+.chip{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 12px;border-radius:999px;border:1px solid var(--line-2);background:var(--card);font-size:13.5px;font-weight:500;color:var(--ink-2)}
+.chip.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+.badge{display:inline-flex;align-items:center;flex:none;white-space:nowrap;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:700;line-height:1.3}
+.badge.ok{background:var(--ok);color:var(--status-ink)}.badge.bad{background:var(--bad);color:var(--status-ink)}.badge.soft{background:var(--accent-soft);color:var(--accent)}.badge.warn{background:var(--warn-soft);color:var(--warn)}
+
+/* ---------- 카드 ---------- */
+.card{position:relative;background:var(--card);border-radius:var(--r);box-shadow:var(--shadow);overflow:hidden}
+.card-tools{display:flex;align-items:center;justify-content:space-between;padding:10px 10px 0 10px}
+.card-tools .meta{display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:12.5px;color:var(--ink-3)}
+.card-tools .meta .icon-btn{margin-right:-2px}
+.card-tools .status{font-size:13px;font-weight:500;color:var(--ink-3);padding-right:8px;min-width:60px;text-align:right}
+.prompt{padding:14px 24px 22px}
+.prompt .kicker{font-size:13px;font-weight:500;color:var(--ink-3)}
+.prompt .q{margin:6px 0 0;font-size:20px;line-height:1.5;font-weight:700;letter-spacing:-.3px;word-break:keep-all;overflow-wrap:anywhere}
+.prompt .q.big{font-size:30px;line-height:1.3}
+.prompt .q .blank{display:inline-block;min-width:88px;padding:0 6px;text-align:center;border-bottom:2px solid var(--ink);font-weight:700;color:var(--ink);line-height:1.2;vertical-align:baseline}
+.prompt .q .blank.ok{border-color:var(--ok);color:var(--ok)}.prompt .q .blank.bad{border-color:var(--bad);color:var(--bad)}
+.prompt .hint{margin:10px 0 0;font-size:14.5px;line-height:1.6;color:var(--ink-3);white-space:pre-wrap;word-break:keep-all}
+.prompt pre{margin:12px 0 0;padding:12px 14px;border-radius:var(--r-sm);background:var(--bg);font-family:var(--mono);font-size:13.5px;line-height:1.55;overflow-x:auto;white-space:pre;-webkit-overflow-scrolling:touch;max-width:100%}
+.respond{border-top:1px solid var(--line)}
+
+/* 객관식 보기 */
+.choices{list-style:none;margin:0;padding:0}
+.choices li+li{border-top:1px solid var(--line)}
+.choice{width:100%;display:flex;align-items:flex-start;gap:14px;min-height:56px;padding:12px 18px 12px 22px;text-align:left;font-size:16.5px;font-weight:500;color:var(--ink);background:transparent;transition:background .12s}
+.choice:not(:disabled):hover{background:var(--accent-soft)}
+.choice .n{flex:none;width:28px;height:28px;margin-top:-2px;border-radius:8px;border:1.5px solid var(--line-2);display:inline-flex;align-items:center;justify-content:center;font-size:13.5px;font-weight:700;color:var(--ink-3)}
+.choice .t{flex:1 1 auto;min-width:0;word-break:keep-all;overflow-wrap:anywhere;line-height:1.45;align-self:center}
+.choice.picked .n{border-color:var(--accent);background:var(--accent);color:var(--accent-ink)}
+.choice.ok{color:var(--ok);background:var(--ok-soft)}.choice.ok .n{border-color:var(--ok);background:var(--ok);color:var(--status-ink)}
+.choice.bad{color:var(--bad);background:var(--bad-soft)}.choice.bad .n{border-color:var(--bad);background:var(--bad);color:var(--status-ink)}
+.choice.reveal .n{border-color:var(--ok);color:var(--ok)}
+.choices.grid2{display:grid;grid-template-columns:1fr 1fr}
+.choices.grid2 li+li{border-top:none}.choices.grid2 li{border-top:1px solid var(--line)}.choices.grid2 li:nth-child(odd){border-right:1px solid var(--line)}
+
+/* 주관식 */
+.short{padding:22px 24px 18px;display:flex;flex-direction:column;gap:10px}
+.short label{font-size:13px;font-weight:500;color:var(--ink-2)}
+.short input{height:50px;padding:0 16px;border-radius:var(--r-sm);border:1px solid var(--line-2);background:var(--card);font-size:18px;font-weight:500;width:100%}
+.short input:focus{border-color:var(--accent);outline:none;box-shadow:0 0 0 3px var(--accent-soft)}
+.short input.ok{border-color:var(--ok)}.short input.bad{border-color:var(--bad)}
+.short input:disabled{background:var(--bg)}
+.short .row{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:36px}
+.short .row .link{color:var(--accent);font-weight:700;font-size:14.5px;min-height:44px;padding:0 8px}
+.short .answer{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:15px}
+.short .answer b{color:var(--ok);font-size:16px}
+
+/* 해설 */
+.explain{margin:0;padding:18px 24px 20px;border-top:1px dashed var(--line-2);font-size:15px;line-height:1.7;color:var(--ink-2);word-break:keep-all;display:flex;flex-direction:column;gap:14px}
+.explain h4{margin:0 0 4px;font-size:12.5px;font-weight:700;letter-spacing:.2px;color:var(--ink-3);text-transform:uppercase}
+.explain p{margin:0}.explain p+p{margin-top:6px}
+.explain .concept{padding:12px 14px;border-radius:var(--r-sm);background:var(--accent-soft);color:var(--ink)}
+.explain .concept h4{color:var(--accent)}
+.explain ol.steps{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:4px}
+.explain .src{display:block;font-size:12.5px;color:var(--ink-3)}
+.choice .why{display:block;margin-top:4px;font-size:13px;font-weight:400;line-height:1.5;color:var(--ink-3)}
+.choice.bad .why{color:var(--bad)}
+.explain .src::before{content:"출처: "}
+
+/* 결과 리본 */
+.ribbon{position:absolute;top:-88px;right:-88px;width:176px;height:176px;border-radius:50%;pointer-events:none}
+.ribbon.ok{background:var(--ok)}.ribbon.bad{background:var(--bad)}
+.ribbon span{position:absolute;left:50px;top:126px;transform:translate(-50%,-50%);width:64px;text-align:center;color:var(--status-ink);font-size:14px;font-weight:700;line-height:1.2;letter-spacing:-.2px}
+.shake{animation:shake .4s}
+@keyframes shake{0%,100%{transform:translateX(0)}20%,60%{transform:translateX(-6px)}40%,80%{transform:translateX(6px)}}
+
+/* 진행 */
+.progress{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 12px;font-size:14px;font-weight:700;color:var(--ink-2)}
+.bar{flex:1 1 auto;height:6px;border-radius:999px;background:var(--line);overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--brand);transition:width .2s}
+.counter{display:flex;gap:10px;font-weight:500;font-size:13px;white-space:nowrap}.counter b{font-weight:700}.counter .ok{color:var(--ok)}.counter .bad{color:var(--bad)}
+
+/* 하단 액션 */
+.actions{display:flex;flex-direction:column;align-items:center;gap:6px;margin-top:16px;min-height:64px}
+.actions .key{font-size:12px;font-weight:500;color:var(--ink-3)}
+
+/* 홈 / 결과 */
+.panel{background:var(--card);border-radius:var(--r);box-shadow:var(--shadow);padding:22px 22px 20px;margin-bottom:14px}
+.panel h2{margin:0 0 6px;font-size:18px}
+.panel p{margin:0;color:var(--ink-2);font-size:15px;line-height:1.6;word-break:keep-all}
+.panel .kv{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:10px;font-size:14px;color:var(--ink-2)}
+.panel .kv b{color:var(--ink)}
+.modes{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+.mode{display:flex;flex-direction:column;gap:4px;padding:14px;border-radius:var(--r-sm);border:1px solid var(--line-2);text-align:left;background:var(--card);min-height:84px}
+.mode b{font-size:15px}.mode span{font-size:12.5px;color:var(--ink-3);line-height:1.4}
+.mode:hover:not(:disabled){border-color:var(--accent);background:var(--accent-soft)}
+.mode:disabled{opacity:.55;cursor:default}
+.notice{display:none;margin-top:12px;padding:12px 14px;border-radius:var(--r-sm);background:var(--accent-soft);color:var(--accent);font-size:14px;font-weight:500;line-height:1.5;word-break:keep-all}
+.notice.show{display:block}
+.notice.warn{background:var(--warn-soft);color:var(--warn)}
+.actions .notice{width:100%;margin:0 0 4px;text-align:center}
+#btn-theme .moon{display:block}#btn-theme .sun{display:none}
+:root[data-theme="dark"] #btn-theme .moon{display:none}:root[data-theme="dark"] #btn-theme .sun{display:block}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) #btn-theme .moon{display:none}:root:not([data-theme="light"]) #btn-theme .sun{display:block}}
+.filters{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.score{display:flex;align-items:baseline;gap:8px;margin:4px 0 10px}
+.score b{font-size:40px;font-weight:700;letter-spacing:-1px}.score span{color:var(--ink-3)}
+.topics{list-style:none;margin:12px 0 0;padding:0;display:flex;flex-direction:column;gap:8px}
+.topics li{display:grid;grid-template-columns:1fr auto;gap:4px 12px;align-items:center;font-size:14.5px}
+.topics .bar{grid-column:1/-1}
+.list{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-direction:column;gap:8px}
+.list li{padding:12px 14px;border-radius:var(--r-sm);border:1px solid var(--line);font-size:14.5px;line-height:1.5}
+.list li .ans{display:block;margin-top:4px;color:var(--ok);font-weight:700}
+.list li .mine{display:block;color:var(--bad)}
+.note{margin-top:12px;padding:12px 14px;border-radius:var(--r-sm);background:var(--warn-soft);color:var(--warn);font-size:14px;line-height:1.55;word-break:keep-all}
+.foot{margin-top:28px;text-align:center;font-size:12px;color:var(--ink-3)}
+
+@media (max-width:420px){
+  .prompt{padding:12px 18px 18px}.prompt .q{font-size:18px}.prompt .q.big{font-size:26px}
+  .choice{padding:12px 14px 12px 16px;font-size:15.5px}.explain,.short{padding-left:18px;padding-right:18px}.short input{font-size:16px}
+  .modes{grid-template-columns:1fr}
+  .choices.grid2:not(.ox){grid-template-columns:1fr}.choices.grid2:not(.ox) li:nth-child(odd){border-right:none}
+}
+@media print{
+  body{background:#fff;color:#000}.card,.panel{box-shadow:none;border:1px solid #ccc}.top .icon-btn,.actions,.filters,.modes{display:none}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div>
+      <h1 id="title">문제은행</h1>
+      <div class="sub" id="subtitle"></div>
+    </div>
+    <div style="display:flex;gap:2px">
+      <button class="icon-btn" id="btn-home" aria-label="처음으로" title="처음으로"><svg viewBox="0 0 24 24"><path d="M3 11 12 3l9 8"/><path d="M5 10v10h5v-6h4v6h5V10"/></svg></button>
+      <button class="icon-btn" id="btn-theme" aria-label="밝기 전환" title="밝기 전환"><svg class="moon" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z"/></svg><svg class="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button>
+    </div>
+  </header>
+
+  <!-- 홈 -->
+  <main id="view-home">
+    <section class="panel">
+      <h2 id="home-exam">시험 정보</h2>
+      <p id="home-scope"></p>
+      <div class="kv" id="home-kv"></div>
+      <div class="note hide" id="home-note"></div>
+    </section>
+    <section class="panel">
+      <h2>학습 방식</h2>
+      <div class="modes">
+        <button class="mode" data-mode="study"><b>학습 모드</b><span>한 문제씩 풀고 바로 정답과 해설 확인</span></button>
+        <button class="mode" data-mode="exam"><b>시험 모드</b><span>전부 푼 뒤 한 번에 채점, 결과 요약</span></button>
+        <button class="mode" data-mode="wrong"><b>오답만 다시</b><span id="wrong-count">틀렸거나 넘긴 문제만 모아서</span></button>
+        <button class="mode" data-mode="star"><b>표시한 문제</b><span id="star-count">별표로 표시한 문제만</span></button>
+      </div>
+      <div class="filters" id="topic-filters"></div>
+      <div class="filters">
+        <button class="chip on" id="opt-shuffle">문제 섞기</button>
+        <button class="chip on" id="opt-shuffle-choices">보기 섞기</button>
+        <button class="chip" id="opt-reset">기록 초기화</button>
+      </div>
+      <div class="notice" id="home-notice" role="status"></div>
+    </section>
+    <p class="foot">이 파일은 네트워크 없이 동작하며, 풀이 기록은 이 브라우저에만 저장됩니다.</p>
+  </main>
+
+  <!-- 풀이 -->
+  <main id="view-quiz" class="hide">
+    <div class="progress">
+      <span class="counter"><span class="ok">맞힘 <b id="n-ok">0</b></span><span class="bad">틀림 <b id="n-bad">0</b></span></span>
+      <div class="bar"><i id="bar"></i></div>
+      <span id="n-pos">1 / 1</span>
+    </div>
+    <section class="card" id="card" aria-live="polite"></section>
+    <div class="actions" id="actions"></div>
+  </main>
+
+  <!-- 결과 -->
+  <main id="view-result" class="hide">
+    <section class="panel">
+      <h2>결과</h2>
+      <div class="score"><b id="r-score">0</b><span id="r-total">/ 0</span></div>
+      <p id="r-msg"></p>
+      <ul class="topics" id="r-topics"></ul>
+    </section>
+    <section class="panel">
+      <h2>다시 볼 문제</h2>
+      <ul class="list" id="r-wrong"></ul>
+    </section>
+    <div class="actions">
+      <button class="btn primary block" id="r-retry">틀린 문제 다시 풀기</button>
+      <button class="btn ghost block" id="r-home">처음으로</button>
+    </div>
+  </main>
+</div>
+
+<!-- ====== 문제 데이터: 이 블록만 교체하면 됩니다 ====== -->
+<script id="bank" type="application/json">
+{
+  "meta": {
+    "course": "컴퓨터구조",
+    "exam": "중간고사 (예시 데이터)",
+    "date": "2026-10-20 10:00",
+    "place": "공학관 301호",
+    "scope": "1~7주차 (교재 1~4장)",
+    "format": "객관식 20문항 + 서술형 2문항, 계산기 불가",
+    "note": "교수님 공지: 5장 이후는 범위 아님. 성능 식과 MIPS 명령어 형식은 반드시 외울 것.",
+    "sources": ["week1~7 slides.pdf", "시험 공지 (2026-10-12)"]
+  },
+  "questions": [
+    {"id":"q1","type":"mc","topic":"성능","difficulty":1,"prompt":"CPU 실행 시간을 구하는 식으로 옳은 것은?","choices":["명령어 수 × CPI × 클럭 주기","명령어 수 ÷ CPI × 클럭 주기","CPI ÷ 클럭 주파수","명령어 수 × 클럭 주파수"],"answer":0,"explanation":"CPU time = IC × CPI × T(clock cycle). 클럭 주파수로 쓰면 IC × CPI ÷ f.","source":"2주차 슬라이드 p.18"},
+    {"id":"q2","type":"blank","topic":"성능","difficulty":2,"prompt":"암달의 법칙에 따르면 전체 성능 향상은 개선되지 않는 부분의 ____ 에 의해 제한된다.","choices":["실행 시간 비율","클럭 주파수","명령어 개수","캐시 크기"],"answer":0,"explanation":"개선 불가능한 부분이 차지하는 비율(1 − f)이 상한을 정한다.","source":"2주차 슬라이드 p.31"},
+    {"id":"q3","type":"short","topic":"ISA","difficulty":2,"prompt":"MIPS에서 레지스터 두 개를 더해 레지스터에 저장하는 R형식 명령어의 이름은?","answer":["add"],"explanation":"add $d, $s, $t. 즉시값을 더할 때는 addi(I형식).","source":"3주차 슬라이드 p.7"},
+    {"id":"q4","type":"ox","topic":"ISA","difficulty":1,"prompt":"MIPS의 모든 명령어는 32비트 고정 길이다.","answer":true,"explanation":"MIPS는 RISC 설계 원칙에 따라 32비트 고정 길이 명령어를 쓴다.","source":"3주차 슬라이드 p.4"},
+    {"id":"q5","type":"mc","topic":"ISA","difficulty":3,"prompt":"다음 MIPS 코드가 수행하는 연산은?","code":"sll $t0, $s0, 2\nadd $t0, $t0, $s1\nlw  $t1, 0($t0)","choices":["$t1 = s1[s0]","$t1 = s0[s1]","$t0 = s0 × 2 + s1","$t1 = s0 + s1"],"answer":0,"explanation":"s0에 4를 곱해(워드 주소) 배열 기준 주소 s1에 더한 뒤 로드하므로 배열 s1의 s0번째 원소.","source":"4주차 슬라이드 p.22"},
+    {"id":"q6","type":"short","topic":"성능","difficulty":3,"prompt":"프로그램이 1000개 명령어, 평균 CPI 2, 클럭 2GHz일 때 실행 시간은 몇 μs인가? (숫자만)","answer":["1","1.0"],"explanation":"1000 × 2 / 2×10⁹ = 10⁻⁶ s = 1 μs.","source":"2주차 슬라이드 p.20"}
+  ]
+}
+</script>
+
+<script>
+(function(){
+'use strict';
+/* ---------- 데이터 ---------- */
+var BANK; try { BANK = JSON.parse(document.getElementById('bank').textContent); } catch(e){ document.body.innerHTML = '<p style="padding:24px">문제 데이터(JSON)에 오류가 있습니다: '+e.message+'</p>'; return; }
+var META = BANK.meta || {}, Q = (BANK.questions||[]).map(function(q,i){ q.id = q.id || ('q'+(i+1)); return q; });
+var KEY = 'qb:' + (META.course||'') + ':' + (META.exam||'') + ':' + Q.length;
+var store = load();
+function load(){ try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch(e){ return {}; } }
+function save(){ try { localStorage.setItem(KEY, JSON.stringify(store)); } catch(e){} }
+store.result = store.result || {}; store.star = store.star || {}; store.opt = store.opt || {shuffle:true, shuffleChoices:true, topics:{}};
+
+/* ---------- 유틸 ---------- */
+var $ = function(s){ return document.querySelector(s); };
+function el(tag, attrs, children){ var n=document.createElement(tag); if(attrs) Object.keys(attrs).forEach(function(k){ if(attrs[k]===null||attrs[k]===undefined) return; if(k==='class') n.className=attrs[k]; else if(k==='text') n.textContent=attrs[k]; else if(k==='html') n.innerHTML=attrs[k]; else if(k.slice(0,2)==='on') n.addEventListener(k.slice(2), attrs[k]); else n.setAttribute(k, attrs[k]); }); (children||[]).forEach(function(c){ if(c) n.appendChild(typeof c==='string'?document.createTextNode(c):c); }); return n; }
+function esc(s){ return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }
+function shuffle(a){ a=a.slice(); for(var i=a.length-1;i>0;i--){ var j=Math.floor(Math.random()*(i+1)); var t=a[i];a[i]=a[j];a[j]=t;} return a; }
+function norm(s){ return String(s).trim().toLowerCase().replace(/\s+/g,' '); }
+function topicsOf(){ var m={}; Q.forEach(function(q){ var t=q.topic||'기타'; m[t]=(m[t]||0)+1; }); return m; }
+function notice(msg, kind){ var n=$('#home-notice'); n.textContent=msg||''; n.className='notice'+(msg?' show':'')+(kind==='warn'?' warn':''); }
+function show(id){ ['home','quiz','result'].forEach(function(v){ $('#view-'+v).classList.toggle('hide', v!==id); }); window.scrollTo(0,0); }
+
+/* ---------- 테마 ---------- */
+var theme = localStorage.getItem('qb:theme'); if(theme) document.documentElement.setAttribute('data-theme', theme);
+$('#btn-theme').addEventListener('click', function(){ var cur=document.documentElement.getAttribute('data-theme'); var dark = cur ? cur==='dark' : matchMedia('(prefers-color-scheme: dark)').matches; var next = dark?'light':'dark'; document.documentElement.setAttribute('data-theme', next); localStorage.setItem('qb:theme', next); });
+$('#btn-home').addEventListener('click', function(){ renderHome(); show('home'); });
+
+/* ---------- 홈 ---------- */
+function renderHome(){
+  $('#title').textContent = (META.course||'문제은행');
+  $('#subtitle').textContent = META.exam||'';
+  $('#home-exam').textContent = META.exam ? META.course+' '+META.exam : '시험 정보';
+  $('#home-scope').textContent = META.scope ? '범위: '+META.scope : '';
+  var kv=$('#home-kv'); kv.innerHTML='';
+  [['일시',META.date],['장소',META.place],['형식',META.format],['문항',Q.length+'문제']].forEach(function(p){ if(p[1]) kv.appendChild(el('span',{html:'<b>'+esc(p[0])+'</b> '+esc(p[1])})); });
+  if(META.note){ $('#home-note').textContent=META.note; $('#home-note').classList.remove('hide'); }
+  var wrong = Q.filter(function(q){ return store.result[q.id]==='x'; }).length;
+  var stars = Q.filter(function(q){ return store.star[q.id]; }).length;
+  $('#wrong-count').textContent = wrong ? wrong+'문제 대기 중' : '아직 틀린 문제가 없어요';
+  $('#star-count').textContent = stars ? stars+'문제 표시됨' : '아직 없어요. 카드의 별을 눌러 표시하세요';
+  $('.mode[data-mode="wrong"]').disabled = !wrong;
+  $('.mode[data-mode="star"]').disabled = !stars;
+  var active = Q.filter(function(q){ return store.opt.topics[q.topic||'기타']!==false; }).length;
+  $('.mode[data-mode="study"]').disabled = !active; $('.mode[data-mode="exam"]').disabled = !active;
+  notice(active ? '' : '주제를 하나 이상 켜야 풀 수 있어요.', 'warn');
+  var tf=$('#topic-filters'); tf.innerHTML=''; var tm=topicsOf();
+  Object.keys(tm).forEach(function(t){ var on = store.opt.topics[t]!==false; tf.appendChild(el('button',{class:'chip'+(on?' on':''),text:t+' '+tm[t],onclick:function(){ store.opt.topics[t]=!(store.opt.topics[t]!==false); save(); renderHome(); }})); });
+  $('#opt-shuffle').classList.toggle('on', !!store.opt.shuffle);
+  $('#opt-shuffle-choices').classList.toggle('on', !!store.opt.shuffleChoices);
+}
+$('#opt-shuffle').addEventListener('click', function(){ store.opt.shuffle=!store.opt.shuffle; save(); renderHome(); });
+$('#opt-shuffle-choices').addEventListener('click', function(){ store.opt.shuffleChoices=!store.opt.shuffleChoices; save(); renderHome(); });
+var resetArmed=null;
+$('#opt-reset').addEventListener('click', function(){
+  var b=$('#opt-reset');
+  if(resetArmed){ clearTimeout(resetArmed); resetArmed=null; store.result={}; store.star={}; save(); b.textContent='기록 초기화'; b.classList.remove('on'); renderHome(); notice('풀이 기록과 별표를 지웠어요.'); return; }
+  b.textContent='한 번 더 누르면 지워져요'; b.classList.add('on');
+  resetArmed=setTimeout(function(){ resetArmed=null; b.textContent='기록 초기화'; b.classList.remove('on'); }, 3000);
+});
+document.querySelectorAll('.mode').forEach(function(b){ b.addEventListener('click', function(){ start(b.getAttribute('data-mode')); }); });
+
+/* ---------- 세션 ---------- */
+var S = null; // {mode, list, i, answers:{id:{given, ok}}, okCount, badCount}
+function start(mode){
+  var list = Q.filter(function(q){ return store.opt.topics[q.topic||'기타']!==false; });
+  if(mode==='wrong') list = list.filter(function(q){ return store.result[q.id]==='x'; });
+  if(mode==='star') list = list.filter(function(q){ return store.star[q.id]; });
+  if(!list.length){ notice(mode==='star'?'별표로 표시한 문제가 아직 없어요.':mode==='wrong'?'틀린 문제가 아직 없어요.':'켜진 주제에 문제가 없어요.','warn'); return; }
+  notice('');
+  if(store.opt.shuffle) list = shuffle(list);
+  S = {mode:mode, list:list, i:0, answers:{}, okCount:0, badCount:0, order:{}};
+  list.forEach(function(q){ if((q.type==='mc'||q.type==='blank') && q.choices){ var idx=q.choices.map(function(_,k){return k;}); S.order[q.id] = store.opt.shuffleChoices ? shuffle(idx) : idx; } });
+  show('quiz'); renderQ();
+}
+function cur(){ return S.list[S.i]; }
+function renderProgress(){
+  $('#n-ok').textContent=S.okCount; $('#n-bad').textContent=S.badCount;
+  $('#n-pos').textContent=(S.i+1)+' / '+S.list.length;
+  $('#bar').style.width = Math.round((S.i)/S.list.length*100)+'%';
+}
+function renderQ(){
+  var q=cur(), a=S.answers[q.id], graded = !!a && S.mode!=='exam';
+  renderProgress();
+  var card=$('#card'); card.innerHTML='';
+  var tools = el('div',{class:'card-tools'},[
+    el('div',{class:'meta'},[
+      el('button',{class:'icon-btn'+(store.star[q.id]?' on':''),'aria-label':'표시','aria-pressed':store.star[q.id]?'true':'false',onclick:function(){ store.star[q.id]=!store.star[q.id]; save(); renderQ(); },html:'<svg viewBox="0 0 24 24"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9L12 3z"'+(store.star[q.id]?' fill="currentColor"':'')+'/></svg>'}),
+      el('span',{class:'badge soft',text:q.topic||'기타'}), q.difficulty?el('span',{text:'난이도 '+'★'.repeat(q.difficulty)}):null ]),
+    graded ? null : el('span',{class:'status',text: S.mode==='exam'?'시험 중':'풀이 중'})
+  ]);
+  card.appendChild(tools);
+  // 프롬프트
+  var kicker = {mc:'알맞은 것을 고르세요', blank:'빈칸에 알맞은 것을 고르세요', short:'답을 입력하세요', ox:'맞으면 O, 틀리면 X'}[q.type]||'';
+  var qEl;
+  if(q.type==='blank'){
+    var parts = String(q.prompt).split(/_{2,}/);
+    var fill = graded ? q.choices[q.answer] : ' ';
+    qEl = el('p',{class:'q'}); parts.forEach(function(p,k){ qEl.appendChild(document.createTextNode(p)); if(k<parts.length-1) qEl.appendChild(el('span',{class:'blank'+(graded?(a.ok?' ok':' bad'):''),text:fill})); });
+  } else { qEl = el('p',{class:'q'+(q.type==='short'&&q.prompt.length<40?' big':''),text:q.prompt}); }
+  var prompt = el('div',{class:'prompt'},[ el('span',{class:'kicker',text:kicker}), qEl, q.code?el('pre',{text:q.code}):null, q.hint?el('p',{class:'hint',text:q.hint}):null ]);
+  card.appendChild(prompt);
+  // 응답 영역
+  var resp = el('div',{class:'respond'});
+  if(q.type==='mc'||q.type==='blank'){
+    var ol = el('ol',{class:'choices'+(q.choices.every(function(c){return String(c).length<=10;})&&q.choices.length%2===0?' grid2':'')});
+    S.order[q.id].forEach(function(ci,k){
+      var cls='choice'; if(a){ if(S.mode==='exam'){ if(a.given===ci) cls+=' picked'; } else { if(a.given===ci) cls+= a.ok?' ok':' bad'; else if(ci===q.answer) cls+=' reveal'; } }
+      var why = (graded && ci!==q.answer && q.why_wrong && q.why_wrong[ci]) ? q.why_wrong[ci] : null;
+      ol.appendChild(el('li',null,[ el('button',{class:cls,disabled:graded?'disabled':null,onclick:function(){ answer(ci); }},[ el('span',{class:'n',text:String(k+1)}), el('span',{class:'t'},[ document.createTextNode(q.choices[ci]), why?el('span',{class:'why',text:why}):null ]), (graded&&ci===q.answer)?el('span',{class:'badge ok',text:'정답'}):null ]) ]));
+    });
+    resp.appendChild(ol);
+  } else if(q.type==='ox'){
+    var ol2 = el('ol',{class:'choices grid2 ox'});
+    [[true,'O  맞다'],[false,'X  틀리다']].forEach(function(p,k){
+      var cls='choice'; if(a){ if(S.mode==='exam'){ if(a.given===p[0]) cls+=' picked'; } else { if(a.given===p[0]) cls+= a.ok?' ok':' bad'; else if(p[0]===q.answer) cls+=' reveal'; } }
+      ol2.appendChild(el('li',null,[ el('button',{class:cls,disabled:graded?'disabled':null,onclick:function(){ answer(p[0]); }},[ el('span',{class:'n',text:String(k+1)}), el('span',{class:'t',text:p[1]}) ]) ]));
+    });
+    resp.appendChild(ol2);
+  } else if(q.type==='short'){
+    var inp = el('input',{type:'text',id:'short-in',autocomplete:'off',autocapitalize:'off',spellcheck:'false',placeholder:'정답 입력 후 Enter',value:a?a.given:''});
+    if(graded){ inp.disabled=true; inp.className=a.ok?'ok':'bad'; }
+    var wrap = el('div',{class:'short'},[ el('label',{for:'short-in',text:'정답 입력'}), inp ]);
+    if(!graded){
+      var hintRow = el('div',{class:'row'},[ el('span',{id:'short-hint',style:'font-size:14px;color:var(--ink-3)'}), el('button',{class:'link',text:'힌트',onclick:function(){ var ans=String([].concat(q.answer)[0]); $('#short-hint').textContent='첫 글자 '+ans[0]+', '+ans.length+'글자'; }}) ]);
+      wrap.appendChild(hintRow);
+      inp.addEventListener('keydown', function(e){ if(e.key==='Enter'){ e.preventDefault(); answer(inp.value); } });
+      if(S.mode==='exam') inp.addEventListener('input', function(){ S.answers[q.id]={given:inp.value}; });
+      setTimeout(function(){ inp.focus(); }, 50);
+    } else {
+      var ans=[].concat(q.answer);
+      wrap.appendChild(el('div',{class:'answer'},[ el('span',{class:'badge ok',text:'정답'}), el('b',{text:ans[0]}), ans.length>1?el('span',{style:'color:var(--ink-3)',text:'(인정: '+ans.slice(1).join(', ')+')'}):null, a.caseOnly?el('span',{class:'badge warn',text:'대소문자/띄어쓰기 확인'}):null ]));
+    }
+    resp.appendChild(wrap);
+  }
+  card.appendChild(resp);
+  if(graded && (q.explanation||q.concept||q.source)){
+    var ex = el('div',{class:'explain'});
+    if(q.concept){ ex.appendChild(el('div',{class:'concept'},[ el('h4',{text:'핵심 개념'}), el('p',{text:q.concept}) ])); }
+    if(q.explanation){
+      var lines = String(q.explanation).split(/\n+/).map(function(x){return x.trim();}).filter(Boolean);
+      var steps = lines.filter(function(x){ return /^\d+[.)]\s/.test(x); });
+      var box = el('div',null,[ el('h4',{text: a.ok ? '왜 정답인지' : '풀이'}) ]);
+      if(steps.length>=2 && steps.length===lines.length){ var ol3=el('ol',{class:'steps'}); lines.forEach(function(x){ ol3.appendChild(el('li',{text:x.replace(/^\d+[.)]\s/,'')})); }); box.appendChild(ol3); }
+      else lines.forEach(function(x){ box.appendChild(el('p',{text:x})); });
+      ex.appendChild(box);
+    }
+    if(q.type==='ox' && q.why_wrong && q.why_wrong[q.answer?1:0]) ex.appendChild(el('div',null,[ el('h4',{text:'반대로 생각했다면'}), el('p',{text:q.why_wrong[q.answer?1:0]}) ]));
+    if(q.source) ex.appendChild(el('span',{class:'src',text:q.source}));
+    card.appendChild(ex);
+  }
+  if(graded){ card.appendChild(el('div',{class:'ribbon '+(a.ok?'ok':'bad')},[el('span',{text:a.ok?'정답!':'다시 보기'})])); if(!a.ok) prompt.classList.add('shake'); }
+  // 하단
+  var act=$('#actions'); act.innerHTML='';
+  if(S.mode==='exam'){
+    var row = el('div',{style:'display:flex;gap:8px;width:100%'},[
+      el('button',{class:'btn ghost',style:'flex:1',disabled:S.i===0?'disabled':null,text:'이전',onclick:function(){ S.i--; renderQ(); }}),
+      S.i<S.list.length-1 ? el('button',{class:'btn primary',style:'flex:2',text:'다음',onclick:function(){ S.i++; renderQ(); }}) : el('button',{class:'btn primary',style:'flex:2',text:'제출하고 채점',onclick:function(){ finishExam(false); }})
+    ]);
+    act.appendChild(row); act.appendChild(el('span',{class:'key',text:'번호 키로 선택, 좌우 화살표로 이동'}));
+  } else if(graded){
+    act.appendChild(el('button',{class:'btn '+(a.ok?'primary':'ghost')+' block',text:S.i<S.list.length-1?'다음 문제':'결과 보기',onclick:next}));
+    act.appendChild(el('span',{class:'key',text:'Space / Enter'}));
+  } else {
+    act.appendChild(el('button',{class:'btn ghost block',text:'모르겠어요, 넘기기',onclick:function(){ answer(null); }}));
+    act.appendChild(el('span',{class:'key',text:q.type==='short'?'Enter로 제출':'번호 키로 선택'}));
+  }
+}
+function grade(q, given){
+  if(given===null||given===undefined||given==='') return {ok:false, skipped:true};
+  if(q.type==='short'){
+    var ans=[].concat(q.answer).map(String), g=String(given).trim();
+    if(ans.some(function(x){ return x.trim()===g; })) return {ok:true};
+    var num=parseFloat(g.replace(/,/g,'')); if(!isNaN(num) && /^[-+]?[\d.,]+$/.test(g) && ans.some(function(x){ return /^[-+]?[\d.,]+$/.test(x.trim()) && parseFloat(x.replace(/,/g,''))===num; })) return {ok:true};
+    var loose=function(x){ return norm(x).replace(/\s|[.,\u00B7\-_()]/g,''); };
+    if(ans.some(function(x){ return loose(x)===loose(g); })) return {ok:true, caseOnly:true};
+    return {ok:false};
+  }
+  return {ok: given===q.answer};
+}
+function answer(given){
+  var q=cur(); if(S.answers[q.id] && S.mode!=='exam') return;
+  var r = grade(q, given); r.given=given; S.answers[q.id]=r;
+  if(S.mode!=='exam'){ if(r.ok) S.okCount++; else S.badCount++; store.result[q.id]= r.ok?'o':'x'; save(); renderQ(); }
+  else { renderQ(); if(S.i<S.list.length-1 && q.type!=='short') setTimeout(function(){ S.i++; renderQ(); }, 180); }
+}
+function next(){ if(S.i<S.list.length-1){ S.i++; renderQ(); } else finish(); }
+function finishExam(force){
+  var missingIdx = []; S.list.forEach(function(q,i){ var a=S.answers[q.id]; if(!a || a.given===null || a.given===undefined || a.given==='') missingIdx.push(i); });
+  if(missingIdx.length && !force){
+    var act=$('#actions'); act.innerHTML='';
+    act.appendChild(el('div',{class:'notice warn show',text:missingIdx.length+'문제를 아직 안 풀었어요.'}));
+    act.appendChild(el('div',{style:'display:flex;gap:8px;width:100%'},[
+      el('button',{class:'btn ghost',style:'flex:1',text:'안 푼 문제로',onclick:function(){ S.i=missingIdx[0]; renderQ(); }}),
+      el('button',{class:'btn primary',style:'flex:1',text:'그래도 채점',onclick:function(){ finishExam(true); }})
+    ]));
+    return;
+  }
+  S.okCount=0; S.badCount=0;
+  S.list.forEach(function(q){ var a=S.answers[q.id]||{given:null}; var r=grade(q,a.given); r.given=a.given; S.answers[q.id]=r; if(r.ok) S.okCount++; else S.badCount++; store.result[q.id]=r.ok?'o':'x'; });
+  save(); finish();
+}
+function finish(){
+  var total=S.list.length, ok=S.okCount, pct=Math.round(ok/total*100);
+  var skipped=S.list.filter(function(q){ return S.answers[q.id].skipped; }).length;
+  $('#r-score').textContent=ok; $('#r-total').textContent='/ '+total+'  ('+pct+'%)'+(skipped?', 미응답 '+skipped:'');
+  $('#r-msg').textContent = pct===100?'전부 맞혔어요. 아래 주제별 분포만 한 번 더 훑어보세요.': pct>=80?'거의 다 왔어요. 틀린 문제의 출처 페이지를 다시 읽어 보세요.': pct>=50?'절반 이상 맞혔어요. 틀린 주제를 우선순위로 복습하세요.':'기초 개념부터 다시 보는 게 좋아요. 아래 주제 순서대로 복습하세요.';
+  var tm={}; S.list.forEach(function(q){ var t=q.topic||'기타'; tm[t]=tm[t]||{n:0,ok:0}; tm[t].n++; if(S.answers[q.id].ok) tm[t].ok++; });
+  var ul=$('#r-topics'); ul.innerHTML='';
+  Object.keys(tm).sort(function(a,b){ return tm[a].ok/tm[a].n - tm[b].ok/tm[b].n; }).forEach(function(t){ var p=Math.round(tm[t].ok/tm[t].n*100); ul.appendChild(el('li',null,[ el('span',{text:t}), el('b',{text:tm[t].ok+' / '+tm[t].n}), el('div',{class:'bar'},[el('i',{style:'width:'+p+'%;background:'+(p>=80?'var(--ok)':p>=50?'var(--brand)':'var(--bad)')})]) ])); });
+  var wl=$('#r-wrong'); wl.innerHTML='';
+  var wrongs=S.list.filter(function(q){ return !S.answers[q.id].ok; });
+  if(!wrongs.length) wl.appendChild(el('li',{text:'없어요. 수고했어요!'}));
+  wrongs.forEach(function(q){ var a=S.answers[q.id]; var ansText = q.type==='short'?[].concat(q.answer)[0] : q.type==='ox'?(q.answer?'O':'X') : q.choices[q.answer]; var mine = a.skipped?'넘김' : q.type==='short'?a.given : q.type==='ox'?(a.given?'O':'X') : q.choices[a.given];
+    wl.appendChild(el('li',null,[ el('span',{class:'badge soft',text:q.topic||'기타'}), ' ', document.createTextNode(q.prompt.replace(/_{2,}/g,'____')), el('span',{class:'ans',text:'정답: '+ansText}), el('span',{class:'mine',text:'내 답: '+mine}), q.source?el('span',{class:'src',style:'display:block;font-size:12.5px;color:var(--ink-3);margin-top:2px',text:'출처: '+q.source}):null ])); });
+  $('#r-retry').classList.toggle('hide', !wrongs.length);
+  show('result');
+}
+$('#r-retry').addEventListener('click', function(){ start('wrong'); });
+$('#r-home').addEventListener('click', function(){ renderHome(); show('home'); });
+
+/* ---------- 키보드 ---------- */
+document.addEventListener('keydown', function(e){
+  if(!S || $('#view-quiz').classList.contains('hide')) return;
+  if(e.target && e.target.tagName==='INPUT') return;
+  var q=cur(), a=S.answers[q.id];
+  if(/^[1-9]$/.test(e.key)){ var k=+e.key-1; if(q.type==='ox'){ if(k<2 && !(a&&S.mode!=='exam')) answer(k===0); } else if(q.type!=='short' && k<S.order[q.id].length && !(a&&S.mode!=='exam')) answer(S.order[q.id][k]); }
+  else if((e.key===' '||e.key==='Enter') && a && S.mode!=='exam'){ e.preventDefault(); next(); }
+  else if(S.mode==='exam'){ if(e.key==='ArrowRight'&&S.i<S.list.length-1){S.i++;renderQ();} if(e.key==='ArrowLeft'&&S.i>0){S.i--;renderQ();} }
+});
+
+renderHome();
+})();
+</script>
+</body>
+</html>
