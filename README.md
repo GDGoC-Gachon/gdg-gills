@@ -18,8 +18,8 @@ uvx --from git+https://github.com/GDGoC-Gachon/gdg-gills gills init ../my-projec
 
 | 에이전트 | 설치 위치 |
 |---|---|
-| `claude` | `.claude/skills/<name>/` |
-| `codex` | `.agents/skills/<name>/` |
+| `claude` | `.claude/skills/g-<name>/` |
+| `codex` | `.agents/skills/g-<name>/` |
 
 ## 스킬 형식
 

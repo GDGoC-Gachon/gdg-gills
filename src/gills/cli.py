@@ -1,12 +1,8 @@
 import argparse
-import shutil
 from importlib.resources import files
 from pathlib import Path
 
-AGENT_DIRS = {
-    "claude": Path(".claude/skills"),
-    "codex": Path(".agents/skills"),
-}
+from gills.adapters import AGENT_DIRS, install
 
 
 def skills_root() -> Path:
@@ -29,11 +25,10 @@ def parse_agents(value: str) -> list[str]:
 
 def init(target: Path, agents: list[str]) -> None:
     skills = sorted(p for p in skills_root().iterdir() if (p / "SKILL.md").is_file())
+    names = {s.name for s in skills}
     for agent in agents:
-        dest_root = target / AGENT_DIRS[agent]
         for skill in skills:
-            shutil.copytree(skill, dest_root / skill.name, dirs_exist_ok=True)
-            print(f"{agent}: {dest_root / skill.name}")
+            print(f"{agent}: {install(skill, target, agent, names)}")
 
 
 def main() -> None:
