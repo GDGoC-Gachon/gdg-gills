@@ -1,0 +1,46 @@
+import argparse
+import shutil
+from importlib.resources import files
+from pathlib import Path
+
+AGENT_DIRS = {
+    "claude": Path(".claude/skills"),
+    "codex": Path(".agents/skills"),
+}
+
+
+def skills_root() -> Path:
+    packaged = Path(str(files("gills") / "skills"))
+    if packaged.is_dir():
+        return packaged
+    # editable 설치에는 force-include가 적용되지 않아 레포 루트의 skills/를 읽는다.
+    return Path(__file__).resolve().parents[2] / "skills"
+
+
+def parse_agents(value: str) -> list[str]:
+    agents = [a.strip() for a in value.split(",") if a.strip()]
+    unknown = [a for a in agents if a not in AGENT_DIRS]
+    if unknown or not agents:
+        raise argparse.ArgumentTypeError(
+            f"지원하지 않는 에이전트: {', '.join(unknown) or value} (가능: {', '.join(AGENT_DIRS)})"
+        )
+    return agents
+
+
+def init(target: Path, agents: list[str]) -> None:
+    skills = sorted(p for p in skills_root().iterdir() if (p / "SKILL.md").is_file())
+    for agent in agents:
+        dest_root = target / AGENT_DIRS[agent]
+        for skill in skills:
+            shutil.copytree(skill, dest_root / skill.name, dirs_exist_ok=True)
+            print(f"{agent}: {dest_root / skill.name}")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(prog="gills")
+    sub = parser.add_subparsers(dest="command", required=True)
+    p_init = sub.add_parser("init", help="대상 프로젝트에 스킬을 설치한다")
+    p_init.add_argument("target", nargs="?", default=".", type=Path)
+    p_init.add_argument("--agent", type=parse_agents, default=list(AGENT_DIRS))
+    args = parser.parse_args()
+    init(args.target, args.agent)
