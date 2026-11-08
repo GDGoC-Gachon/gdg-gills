@@ -1,6 +1,16 @@
+<div align="center">
+
+<img src=".github/assets/banner.png" alt="gdg-gills 배너" width="100%">
+
 # gdg-gills
 
 GDGoC Gachon의 에이전트 스킬을 내 프로젝트의 Claude Code와 Codex에 한 번에 설치하는 도구입니다.
+
+[![test](https://github.com/GDGoC-Gachon/gdg-gills/actions/workflows/test.yml/badge.svg)](https://github.com/GDGoC-Gachon/gdg-gills/actions/workflows/test.yml)
+[![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-3776AB?logo=python&logoColor=white)](pyproject.toml)
+[![uv](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/uv/main/assets/badge/v0.json)](https://github.com/astral-sh/uv)
+
+</div>
 
 ## 설치
 
