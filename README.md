@@ -2,6 +2,25 @@
 
 GDGoC Gachon이 제공하는 에이전트 스킬 모음. CLI 하나로 원하는 프로젝트의 Claude Code, Codex에 설치한다.
 
+## 설치
+
+[uv](https://docs.astral.sh/uv/)만 있으면 된다. 레포를 클론하지 않는다.
+
+```bash
+# 현재 폴더에 Claude Code, Codex용으로 설치
+uvx --from git+https://github.com/GDGoC-Gachon/gdg-gills gills init
+
+# 대상 경로와 에이전트 지정
+uvx --from git+https://github.com/GDGoC-Gachon/gdg-gills gills init ../my-project --agent claude
+```
+
+특정 버전으로 고정하려면 URL 끝에 태그를 붙인다: `git+https://github.com/GDGoC-Gachon/gdg-gills@v0.1.0`
+
+| 에이전트 | 설치 위치 |
+|---|---|
+| `claude` | `.claude/skills/<name>/` |
+| `codex` | `.agents/skills/<name>/` |
+
 ## 스킬 형식
 
 스킬 하나는 `skills/<name>/` 폴더 하나다. CLI는 이 폴더만 읽는다.

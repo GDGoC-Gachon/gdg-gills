@@ -1,0 +1,23 @@
+[project]
+name = "gills"
+version = "0.1.0"
+description = "GDGoC Gachon 에이전트 스킬 설치 CLI"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = []
+
+[project.scripts]
+gills = "gills.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/gills"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"skills" = "gills/skills"
+
+[tool.hatch.build.targets.sdist]
+include = ["src/gills", "skills", "README.md"]
