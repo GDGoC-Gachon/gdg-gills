@@ -16,10 +16,12 @@ uvx --from git+https://github.com/GDGoC-Gachon/gdg-gills gills init ../my-projec
 
 특정 버전으로 고정하려면 URL 끝에 태그를 붙인다: `git+https://github.com/GDGoC-Gachon/gdg-gills@v0.1.0`
 
-| 에이전트 | 설치 위치 |
-|---|---|
-| `claude` | `.claude/skills/g-<name>/` |
-| `codex` | `.agents/skills/g-<name>/` |
+| 에이전트 | 설치 위치 | 관리 블록 |
+|---|---|---|
+| `claude` | `.claude/skills/g-<name>/` | `CLAUDE.md` |
+| `codex` | `.agents/skills/g-<name>/` | `AGENTS.md` |
+
+관리 블록은 `<!-- BEGIN gills (managed) -->`부터 `<!-- END gills (managed) -->`까지이며 설치한 스킬 목록과 호출명을 담는다. `init`마다 통째로 다시 쓰므로 블록 밖에 작성한다.
 
 `g-` 접두어는 gills 전용이다. `init`은 이 접두어로 시작하지만 현재 스킬 목록에 없는 항목을 지우므로, 직접 만든 스킬에는 `g-`를 붙이지 않는다. 스킬 폴더 자체가 심볼릭 링크면 정리를 건너뛴다.
 

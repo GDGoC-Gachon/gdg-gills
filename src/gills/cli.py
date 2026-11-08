@@ -3,6 +3,7 @@ from importlib.resources import files
 from pathlib import Path
 
 from gills.adapters import AGENT_DIRS, install, prune
+from gills.context import write_block
 
 
 def skills_root() -> Path:
@@ -33,6 +34,7 @@ def init(target: Path, agents: list[str]) -> None:
             print(f"{agent}: {install(skill, target, agent, names)}")
         for path in prune(target, agent, names):
             print(f"{agent}: 제거 {path}")
+        print(f"{agent}: 관리 블록 {write_block(target, agent, skills)}")
 
 
 def main() -> None:
