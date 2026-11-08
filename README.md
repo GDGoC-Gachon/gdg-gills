@@ -1,6 +1,9 @@
 <div align="center">
 
-<img src=".github/assets/banner.png" alt="gdg-gills 배너" width="100%">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/banner-dark.png">
+  <img src=".github/assets/banner.png" alt="gdg-gills 배너" width="100%">
+</picture>
 
 # gdg-gills
 
