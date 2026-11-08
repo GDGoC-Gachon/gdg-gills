@@ -2,7 +2,7 @@ import argparse
 from importlib.resources import files
 from pathlib import Path
 
-from gills.adapters import AGENT_DIRS, install
+from gills.adapters import AGENT_DIRS, install, prune
 
 
 def skills_root() -> Path:
@@ -29,6 +29,8 @@ def init(target: Path, agents: list[str]) -> None:
     for agent in agents:
         for skill in skills:
             print(f"{agent}: {install(skill, target, agent, names)}")
+        for path in prune(target, agent, names):
+            print(f"{agent}: 제거 {path}")
 
 
 def main() -> None:
