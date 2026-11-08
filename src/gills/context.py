@@ -4,10 +4,9 @@ from pathlib import Path
 from gills.adapters import PREFIX, split_frontmatter
 
 CONTEXT_FILES = {"claude": "CLAUDE.md", "codex": "AGENTS.md"}
-INVOKE = {"claude": "/", "codex": "$"}
 BEGIN = "<!-- BEGIN gills (managed) -->"
 END = "<!-- END gills (managed) -->"
-BLOCK = re.compile(re.escape(BEGIN) + r".*?" + re.escape(END), re.S)
+MARKER = re.compile(rf"^({re.escape(BEGIN)}|{re.escape(END)})(?=\r?$)", re.M)
 
 
 def description(skill: Path) -> str:
@@ -16,16 +15,21 @@ def description(skill: Path) -> str:
     value = [lines[0].split(":", 1)[1].strip()] + [l.strip() for l in lines[1:]]
     if value[0] in {">", "|", ">-", "|-"}:
         value = value[1:]
-    return " ".join(v for v in value if v)
+    text = " ".join(v for v in value if v)
+    if len(text) >= 2 and text[0] == text[-1] and text[0] in "\"'":
+        text = text[1:-1]
+    return text
 
 
-def render(skills: list[Path], agent: str) -> str:
-    rows = [f"- `{INVOKE[agent]}{PREFIX}{s.name}`: {description(s)}" for s in skills]
+# CLAUDE.md가 AGENTS.md로의 링크인 경우가 흔해서 블록 내용은 에이전트와 무관하게 같게 둔다.
+def render(skills: list[Path]) -> str:
+    rows = [f"- `{PREFIX}{s.name}`: {description(s)}" for s in skills]
     return "\n".join([
         BEGIN,
         "## gills 스킬",
         "",
         "gills가 관리하는 블록이다. 직접 고치지 말고 `gills init`을 다시 실행한다.",
+        "호출: Claude Code는 `/<이름>`, Codex는 `$<이름>`.",
         "",
         *rows,
         END,
@@ -34,11 +38,15 @@ def render(skills: list[Path], agent: str) -> str:
 
 def write_block(target: Path, agent: str, skills: list[Path]) -> Path:
     path = target / CONTEXT_FILES[agent]
-    block = render(skills, agent)
-    text = path.read_text(encoding="utf-8") if path.exists() else ""
-    if BLOCK.search(text):
-        text = BLOCK.sub(lambda _: block, text, count=1)
+    text = path.read_text(encoding="utf-8", newline="") if path.exists() else ""
+    nl = "\r\n" if "\r\n" in text else "\n"
+    block = render(skills).replace("\n", nl)
+    markers = list(MARKER.finditer(text))
+    if [m.group(1) for m in markers] == [BEGIN, END]:
+        text = text[: markers[0].start()] + block + text[markers[1].end():]
+    elif not markers:
+        text = (text.rstrip("\r\n") + nl * 2 if text.strip() else "") + block + nl
     else:
-        text = (text.rstrip("\n") + "\n\n" if text.strip() else "") + block + "\n"
-    path.write_text(text, encoding="utf-8")
+        raise SystemExit(f"관리 블록 표지가 한 쌍이 아니다. 표지를 정리한 뒤 다시 실행한다: {path}")
+    path.write_text(text, encoding="utf-8", newline="")
     return path
