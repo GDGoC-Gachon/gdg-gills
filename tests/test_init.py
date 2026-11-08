@@ -13,15 +13,14 @@ REAL = "exam-quizbank-html"
 def make_skill(root: Path, name: str, extra: str = "", body: str = "본문\n") -> Path:
     skill = root / name
     (skill / "scripts").mkdir(parents=True)
-    (skill / "scripts" / "run.py").write_text("print(1)\n")
-    (skill / "SKILL.md").write_text(f"---\nname: {name}\ndescription: {name} 설명\n{extra}---\n{body}")
+    (skill / "scripts" / "run.py").write_text("print(1)\n", encoding="utf-8")
+    (skill / "SKILL.md").write_text(f"---\nname: {name}\ndescription: {name} 설명\n{extra}---\n{body}", encoding="utf-8")
     return skill
 
 
 @pytest.fixture
-def fake_skills(tmp_path, monkeypatch):
-    root = tmp_path / "skills"
-    root.mkdir()
+def fake_skills(tmp_path_factory, monkeypatch):
+    root = tmp_path_factory.mktemp("skills")
     monkeypatch.setattr(cli, "skills_root", lambda: root)
     return root
 
@@ -30,31 +29,40 @@ def snapshot(root: Path) -> dict[str, bytes]:
     return {str(p.relative_to(root)): p.read_bytes() for p in sorted(root.rglob("*")) if p.is_file()}
 
 
+def keys(skill_md: Path) -> set[str]:
+    return {k for k, _ in split_frontmatter(skill_md.read_text(encoding="utf-8"))[0] if k}
+
+
 def test_real_skill_installs_for_both_agents(tmp_path):
+    source = snapshot(cli.skills_root() / REAL)
+    source.pop("SKILL.md")
     cli.init(tmp_path, ["claude", "codex"])
     for agent_dir in (".claude/skills", ".agents/skills"):
-        dest = tmp_path / agent_dir / f"g-{REAL}"
-        fields, _ = split_frontmatter((dest / "SKILL.md").read_text(encoding="utf-8"))
-        assert dict(fields)["name"] == [f"name: g-{REAL}\n"]
-        source = cli.skills_root() / REAL
-        assert snapshot(dest).keys() == snapshot(source).keys()
+        installed = snapshot(tmp_path / agent_dir / f"g-{REAL}")
+        skill_md = installed.pop("SKILL.md").decode()
+        assert f"\nname: g-{REAL}\n" in skill_md
+        assert installed == source
+    assert keys(tmp_path / f".agents/skills/g-{REAL}/SKILL.md") <= CODEX_KEYS
 
 
 def test_codex_keeps_only_allowed_keys_and_rewrites_paths(tmp_path, fake_skills):
-    make_skill(fake_skills, "demo", extra="version: 1\n", body="`.claude/skills/demo/scripts/run.py`\n")
+    body = "`.claude/skills/demo/scripts/run.py`\n`.claude/skills/other/x.md`\n"
+    make_skill(fake_skills, "demo", extra="version: 1\n", body=body)
     cli.init(tmp_path, ["claude", "codex"])
 
-    claude = (tmp_path / ".claude/skills/g-demo/SKILL.md").read_text()
-    codex = (tmp_path / ".agents/skills/g-demo/SKILL.md").read_text()
+    claude = (tmp_path / ".claude/skills/g-demo/SKILL.md").read_text(encoding="utf-8")
+    codex = (tmp_path / ".agents/skills/g-demo/SKILL.md").read_text(encoding="utf-8")
     assert "version: 1" in claude
     assert "`.claude/skills/g-demo/scripts/run.py`" in claude
-    assert {k for k, _ in split_frontmatter(codex)[0] if k} <= CODEX_KEYS
+    assert "`.claude/skills/other/x.md`" in claude
+    assert keys(tmp_path / ".agents/skills/g-demo/SKILL.md") <= CODEX_KEYS
     assert "`.agents/skills/g-demo/scripts/run.py`" in codex
+    assert "`.agents/skills/other/x.md`" in codex
 
 
 def test_rerun_changes_nothing(tmp_path, fake_skills):
     make_skill(fake_skills, "demo")
-    (tmp_path / "CLAUDE.md").write_text("# 기존\n")
+    (tmp_path / "CLAUDE.md").write_text("# 기존\n", encoding="utf-8")
     cli.init(tmp_path, ["claude", "codex"])
     before = snapshot(tmp_path)
     cli.init(tmp_path, ["claude", "codex"])
@@ -75,15 +83,28 @@ def test_removed_skill_is_pruned_and_user_skill_kept(tmp_path, fake_skills):
 
 def test_context_block_is_replaced_and_outside_text_kept(tmp_path, fake_skills):
     make_skill(fake_skills, "demo")
-    (tmp_path / "AGENTS.md").write_text("# 위\n")
-    cli.init(tmp_path, ["codex"])
-
     path = tmp_path / "AGENTS.md"
-    path.write_text(path.read_text().replace("demo 설명", "손으로 고침") + "아래\n")
+    path.write_text("# 위\n", encoding="utf-8")
     cli.init(tmp_path, ["codex"])
 
-    text = path.read_text()
+    path.write_text(path.read_text(encoding="utf-8").replace("demo 설명", "손으로 고침") + "아래\n", encoding="utf-8")
+    cli.init(tmp_path, ["codex"])
+
+    text = path.read_text(encoding="utf-8")
     assert text.startswith("# 위\n")
     assert text.endswith("아래\n")
     assert text.count(BEGIN) == 1
     assert "`g-demo`: demo 설명" in text
+
+
+def test_linked_claude_md_gets_single_stable_block(tmp_path, fake_skills):
+    make_skill(fake_skills, "demo")
+    (tmp_path / "AGENTS.md").write_text("# 공용\n", encoding="utf-8")
+    (tmp_path / "CLAUDE.md").symlink_to("AGENTS.md")
+    cli.init(tmp_path, ["claude", "codex"])
+    before = (tmp_path / "AGENTS.md").read_bytes()
+    cli.init(tmp_path, ["claude", "codex"])
+
+    assert (tmp_path / "CLAUDE.md").is_symlink()
+    assert (tmp_path / "AGENTS.md").read_bytes() == before
+    assert before.decode().count(BEGIN) == 1
