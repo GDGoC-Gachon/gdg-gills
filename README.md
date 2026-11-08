@@ -2,13 +2,9 @@
 
 GDGoC Gachon의 에이전트 스킬을 내 프로젝트의 Claude Code와 Codex에 한 번에 설치하는 도구입니다.
 
-```bash
-uvx --from git+https://github.com/GDGoC-Gachon/gdg-gills gills init
-```
-
 ## 설치
 
-1. uv를 설치합니다. 이미 있다면 건너뜁니다.
+1. git과 uv가 필요합니다. uv가 없다면 설치합니다.
 
    ```bash
    # macOS, Linux
@@ -29,7 +25,7 @@ uvx --from git+https://github.com/GDGoC-Gachon/gdg-gills gills init
 | 옵션 | 설명 | 예시 |
 |---|---|---|
 | 대상 경로 | 현재 폴더 대신 지정한 폴더에 설치합니다 | `gills init ../my-project` |
-| `--agent` | 설치할 에이전트를 고릅니다. 생략하면 둘 다 설치합니다 | `gills init --agent claude` |
+| `--agent` | 설치할 에이전트를 `claude`, `codex` 중에서 고릅니다. 쉼표로 여럿을 적을 수 있고, 생략하면 둘 다 설치합니다 | `gills init --agent codex` |
 
 ## 설치 확인
 
@@ -44,13 +40,13 @@ uvx --from git+https://github.com/GDGoC-Gachon/gdg-gills gills init
 
 ## 업데이트
 
-설치 명령에 `--refresh`를 붙여 다시 실행합니다. uv에 남아 있는 이전 버전 대신 최신 스킬을 받습니다. 더 이상 제공하지 않는 스킬은 이때 함께 지워집니다.
+설치 명령에 `--refresh`를 붙여 다시 실행합니다. uv에 남아 있는 이전 버전 대신 최신 스킬을 받습니다.
 
 ```bash
 uvx --refresh --from git+https://github.com/GDGoC-Gachon/gdg-gills gills init
 ```
 
-특정 시점의 스킬로 고정하려면 URL 끝에 커밋 SHA를 붙입니다.
+특정 시점의 스킬로 고정하려면 URL 끝에 커밋 SHA를 붙입니다. 그 시점 뒤에 추가된 스킬은 설치되지 않고, 이미 있었다면 지워집니다.
 
 ```bash
 uvx --from git+https://github.com/GDGoC-Gachon/gdg-gills@<커밋 SHA> gills init
@@ -58,7 +54,7 @@ uvx --from git+https://github.com/GDGoC-Gachon/gdg-gills@<커밋 SHA> gills init
 
 ## 주의할 점
 
-- `g-`로 시작하는 스킬 폴더는 gills가 관리합니다. 직접 만든 스킬에 `g-`를 붙이면 다음 설치 때 지워질 수 있습니다.
+- 스킬 폴더 안에서 `g-`로 시작하는 항목은 gills가 관리합니다. 설치할 때마다 현재 제공 목록에 없는 `g-` 항목(폴더, 파일, 링크)을 지우므로, 직접 만든 스킬에는 `g-`를 붙이지 않습니다.
 - `CLAUDE.md`와 `AGENTS.md`에서 `<!-- BEGIN gills (managed) -->`부터 `<!-- END gills (managed) -->`까지는 설치할 때마다 새로 쓰입니다. 직접 쓰는 내용은 이 블록 밖에 둡니다.
 
 ## 제공하는 스킬
@@ -72,11 +68,12 @@ uvx --from git+https://github.com/GDGoC-Gachon/gdg-gills@<커밋 SHA> gills init
 스킬 하나는 `skills/<스킬 이름>/` 폴더 하나입니다.
 
 - `SKILL.md`의 frontmatter에는 `name`과 `description`만 씁니다.
-- `name`은 폴더 이름과 같아야 하고, 소문자와 숫자를 하이픈으로 잇습니다.
+- `name`은 폴더 이름과 같아야 하고, 64자 이하로 소문자와 숫자를 하이픈으로 잇습니다.
+- `description`은 1024자 이하로 씁니다.
 - `references/`, `scripts/`, `assets/` 같은 보조 파일은 자유롭게 둡니다. 본문에서는 `<스킬폴더>/scripts/build.py`처럼 스킬 폴더 기준 경로로 가리킵니다.
 
 PR을 올리면 형식 검사와 설치 테스트가 자동으로 실행됩니다. 로컬에서는 다음 명령으로 확인합니다.
 
 ```bash
-uv run pytest
+uv run --locked pytest
 ```
