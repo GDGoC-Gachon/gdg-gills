@@ -29,7 +29,8 @@ def split_frontmatter(text: str) -> tuple[list[tuple[str, list[str]]], str]:
 def rewrite_paths(body: str, agent: str, names: set[str]) -> str:
     def repl(m: re.Match) -> str:
         name = m.group(1)
-        return f"{AGENT_DIRS[agent]}/{PREFIX}{name}" if name in names else m.group(0)
+        # as_posix: Windows에서 str(Path)는 역슬래시를 써서 본문 경로가 섞인다.
+        return f"{AGENT_DIRS[agent].as_posix()}/{PREFIX}{name}" if name in names else m.group(0)
 
     body = re.sub(r"\.claude/skills/([a-z0-9-]+)(?![a-z0-9-])", repl, body)
     if agent == "codex":
@@ -56,7 +57,8 @@ def install(skill: Path, target: Path, agent: str, names: set[str]) -> Path:
     if dest.exists():
         shutil.rmtree(dest)
     shutil.copytree(skill, dest)
-    (dest / "SKILL.md").write_text(skill_md, encoding="utf-8")
+    # newline="": Windows에서도 정본과 같은 LF로 쓴다(기본값은 CRLF로 바꾼다).
+    (dest / "SKILL.md").write_text(skill_md, encoding="utf-8", newline="")
     return dest
 
 
