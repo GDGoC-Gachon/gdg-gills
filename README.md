@@ -51,6 +51,35 @@ GDGoC Gachon의 에이전트 스킬을 내 프로젝트의 Claude Code와 Codex�
 
 스킬은 Claude Code에서 `/g-exam-quizbank-html`, Codex에서 `$g-exam-quizbank-html`처럼 부릅니다. 스킬이 보이지 않으면 에이전트 세션을 새로 엽니다.
 
+## 받은 API 키로 바로 쓰기
+
+Claude Code나 Codex 구독이 없어도, 운영진에게 받은 API 키가 있으면 `gills bridge`로 설정해 바로 쓸 수 있습니다. `gills init`을 실행한 폴더에서 실행합니다.
+
+```bash
+uvx --from git+https://github.com/GDGoC-Gachon/gdg-gills gills bridge
+```
+
+키를 붙여 넣으면 화면에는 보이지 않습니다. 키 앞부분을 보고 에이전트를 고릅니다.
+
+| 키 | 에이전트 | 하는 일 |
+|---|---|---|
+| `sk-ant-`로 시작 | Claude Code | 프로젝트의 `.claude/settings.local.json`에 키를 적고, `~/.claude.json`에 첫 실행 안내 완료와 이 키의 사용 승인을 적습니다. git 저장소라면 `.claude/settings.local.json`을 `.gitignore`에 넣습니다 |
+| 그 밖의 `sk-`로 시작 | Codex | `codex login --with-api-key`로 키를 저장합니다. 이 컴퓨터의 Codex 전체에 적용됩니다 |
+
+설정이 끝나면 에이전트를 한 번 시험 실행해 키가 동작하는지 알려 줍니다.
+
+- Codex에 이미 로그인되어 있으면 덮어쓰지 않고 멈춥니다. 바꾸려면 `gills bridge --force`로 실행합니다.
+- Claude Code를 처음 실행하면 폴더 신뢰 화면이 나옵니다. "Yes, I trust this folder"를 고릅니다.
+
+### 키 지우기
+
+행사가 끝나면 받은 키를 지웁니다.
+
+| 에이전트 | 지우는 방법 |
+|---|---|
+| Claude Code | 프로젝트의 `.claude/settings.local.json`에서 `ANTHROPIC_API_KEY` 줄을 지웁니다. 다른 설정이 없다면 파일을 지워도 됩니다 |
+| Codex | `codex logout`을 실행합니다 |
+
 ## 업데이트
 
 설치 명령에 `--refresh`를 붙여 다시 실행합니다. uv에 남아 있는 이전 버전 대신 최신 스킬을 받습니다.
