@@ -56,9 +56,11 @@ uvx --from git+https://github.com/GDGoC-Gachon/gdg-gills gills init
 ## 제공하는 스킬
 
 처음 시작할 때는 시험 공지와 자료를 준비하고 Claude Code에서 `/g-setup`, Codex에서 `$g-setup`을 사용합니다.
+어떤 스킬을 먼저 쓸지 모르겠으면 Claude Code에서 `/g-ask`, Codex에서 `$g-ask`를 열고 “시험이 내일인데 뭐부터 공부할까?”처럼 묻습니다.
 
 | 스킬 | 하는 일 |
 |---|---|
+| [`ask`](skills/ask/SKILL.md) | 시험 준비 상황에 맞는 학습 스킬과 다음 행동을 안내합니다 |
 | [`setup`](skills/setup/SKILL.md) | 과목, 시험 범위, 자료를 `STUDY.md`에 정리하고 첫 학습 요청을 안내합니다 |
 | [`wait-what`](skills/wait-what/SKILL.md) | 공부 중 이해하기 어려웠던 대목을 자료의 용어로 다시 설명합니다 |
 
