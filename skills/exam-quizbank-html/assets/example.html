@@ -38,7 +38,7 @@
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font);-webkit-text-size-adjust:100%}
 body{font-size:16px;line-height:1.5;min-height:100vh;min-height:100dvh;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);-webkit-tap-highlight-color:transparent}
-button,input,select{font:inherit;color:inherit}
+button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer;border:none;background:none;padding:0}
 button:disabled{cursor:default}
 :focus-visible{outline:2px solid var(--brand);outline-offset:2px;border-radius:6px}
@@ -167,6 +167,9 @@ code{font-family:var(--mono);font-size:.92em;background:var(--accent-soft);paddi
 .list li .ans{display:block;margin-top:4px;color:var(--ok);font-weight:700}
 .list li .mine{display:block;color:var(--bad)}
 .note{margin-top:12px;padding:12px 14px;border-radius:var(--r-sm);background:var(--warn-soft);color:var(--warn);font-size:14px;line-height:1.55;word-break:keep-all}
+.feedback{margin-top:14px}
+.feedback textarea{display:block;width:100%;min-height:104px;margin:10px 0;padding:10px 12px;resize:vertical;background:var(--bg);border:1px solid var(--line-2);border-radius:var(--r-sm)}
+.feedback .notice{margin-bottom:0}
 .foot{margin-top:28px;text-align:center;font-size:12px;color:var(--ink-3)}
 
 @media (max-width:420px){
@@ -217,7 +220,6 @@ code{font-family:var(--mono);font-size:.92em;background:var(--accent-soft);paddi
       </div>
       <div class="notice" id="home-notice" role="status"></div>
     </section>
-    <p class="foot">이 파일은 네트워크 없이 동작하며, 풀이 기록은 이 브라우저에만 저장됩니다.</p>
   </main>
 
   <!-- 풀이 -->
@@ -248,6 +250,14 @@ code{font-family:var(--mono);font-size:.92em;background:var(--accent-soft);paddi
       <button class="btn ghost block" id="r-home">처음으로</button>
     </div>
   </main>
+  <section class="panel feedback" id="feedback-panel">
+    <h2><label for="feedback-note">다음 문제은행에 반영할 피드백</label></h2>
+    <p id="feedback-help">AI가 준 피드백이나 바꾸고 싶은 점을 적어 두세요. JSON을 저장해 다음 문제은행을 만들 때 학습 자료와 함께 첨부하면 됩니다.</p>
+    <textarea id="feedback-note" rows="4" aria-describedby="feedback-help" placeholder="예: 캐시 계산 문제를 늘리고, 단위 변환 과정도 해설에 넣어 줘."></textarea>
+    <button type="button" class="btn ghost" id="feedback-export">피드백 JSON 저장</button>
+    <p class="notice" id="feedback-status" role="status"></p>
+  </section>
+  <p class="foot" id="storage-note">이 파일은 네트워크 없이 동작합니다. 풀이 기록과 피드백은 이 브라우저에 저장되며, 피드백 JSON으로 옮길 수 있습니다.</p>
 </div>
 
 <!-- ====== 문제 데이터: 이 블록만 교체하면 됩니다 ====== -->
@@ -343,9 +353,15 @@ code{font-family:var(--mono);font-size:.92em;background:var(--accent-soft);paddi
 var BANK; try { BANK = JSON.parse(document.getElementById('bank').textContent); } catch(e){ document.body.innerHTML = '<p style="padding:24px">문제 데이터(JSON)에 오류가 있습니다: '+e.message+'</p>'; return; }
 var META = BANK.meta || {}, Q = (BANK.questions||[]).map(function(q,i){ q.id = q.id || ('q'+(i+1)); return q; });
 var KEY = 'qb:' + (META.course||'') + ':' + (META.exam||'') + ':' + Q.length;
-var store = load();
-function load(){ try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch(e){ return {}; } }
-function save(){ try { localStorage.setItem(KEY, JSON.stringify(store)); } catch(e){} }
+var bankData = JSON.stringify(BANK);
+var bankHash = 2166136261;
+for (var i=0; i<bankData.length; i++) bankHash = Math.imul(bankHash ^ bankData.charCodeAt(i), 16777619);
+var feedbackKey = KEY + ':feedback:' + (bankHash >>> 0).toString(16);
+var store = load(KEY);
+var feedback = load(feedbackKey);
+function load(key){ try { return JSON.parse(localStorage.getItem(key)) || {}; } catch(e){ return {}; } }
+function write(key, value){ try { localStorage.setItem(key, JSON.stringify(value)); return true; } catch(e){ return false; } }
+function save(){ write(KEY, store); }
 store.result = store.result || {}; store.star = store.star || {}; store.opt = store.opt || {shuffle:true, shuffleChoices:true, topics:{}};
 
 /* ---------- 유틸 ---------- */
@@ -356,11 +372,42 @@ function shuffle(a){ a=a.slice(); for(var i=a.length-1;i>0;i--){ var j=Math.floo
 function norm(s){ return String(s).trim().toLowerCase().replace(/\s+/g,' '); }
 function topicsOf(){ var m={}; Q.forEach(function(q){ var t=q.topic||'기타'; m[t]=(m[t]||0)+1; }); return m; }
 function notice(msg, kind){ var n=$('#home-notice'); n.textContent=msg||''; n.className='notice'+(msg?' show':'')+(kind==='warn'?' warn':''); }
-function show(id){ ['home','quiz','result'].forEach(function(v){ $('#view-'+v).classList.toggle('hide', v!==id); }); window.scrollTo(0,0); }
+function show(id){ ['home','quiz','result'].forEach(function(v){ $('#view-'+v).classList.toggle('hide', v!==id); }); $('#feedback-panel').classList.toggle('hide', id==='quiz'); $('#storage-note').classList.toggle('hide', id==='quiz'); window.scrollTo(0,0); }
+
+/* ---------- 피드백 ---------- */
+var feedbackNote = $('#feedback-note');
+var feedbackStatus = $('#feedback-status');
+feedbackNote.value = feedback.note || '';
+function saveFeedback(){
+  var saved = write(feedbackKey, feedback);
+  feedbackStatus.textContent = saved ? '' : '브라우저에 저장할 수 없어요. 페이지를 닫기 전에 JSON을 저장하세요.';
+  feedbackStatus.classList.toggle('show', !saved);
+}
+feedbackNote.addEventListener('input', function(){
+  feedback.note = feedbackNote.value;
+  saveFeedback();
+});
+$('#feedback-export').addEventListener('click', function(){
+  var report = {
+    kind: 'quizbank-feedback',
+    version: 1,
+    meta: {course: META.course||'', exam: META.exam||'', date: META.date||'', scope: META.scope||''},
+    feedback: feedbackNote.value.trim(),
+    last_result: feedback.lastResult || null
+  };
+  var url = URL.createObjectURL(new Blob([JSON.stringify(report, null, 2)+'\n'], {type:'application/json'}));
+  var link = el('a', {href:url, download:'quiz-feedback.json'});
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(function(){ URL.revokeObjectURL(url); }, 1000);
+});
 
 /* ---------- 테마 ---------- */
-var theme = localStorage.getItem('qb:theme'); if(theme) document.documentElement.setAttribute('data-theme', theme);
-$('#btn-theme').addEventListener('click', function(){ var cur=document.documentElement.getAttribute('data-theme'); var dark = cur ? cur==='dark' : matchMedia('(prefers-color-scheme: dark)').matches; var next = dark?'light':'dark'; document.documentElement.setAttribute('data-theme', next); localStorage.setItem('qb:theme', next); });
+var theme;
+try { theme = localStorage.getItem('qb:theme'); } catch(e){}
+if(theme) document.documentElement.setAttribute('data-theme', theme);
+$('#btn-theme').addEventListener('click', function(){ var cur=document.documentElement.getAttribute('data-theme'); var dark = cur ? cur==='dark' : matchMedia('(prefers-color-scheme: dark)').matches; var next = dark?'light':'dark'; document.documentElement.setAttribute('data-theme', next); try { localStorage.setItem('qb:theme', next); } catch(e){} });
 $('#btn-home').addEventListener('click', function(){ renderHome(); show('home'); });
 
 /* ---------- 홈 ---------- */
@@ -391,7 +438,7 @@ $('#opt-shuffle-choices').addEventListener('click', function(){ store.opt.shuffl
 var resetArmed=null;
 $('#opt-reset').addEventListener('click', function(){
   var b=$('#opt-reset');
-  if(resetArmed){ clearTimeout(resetArmed); resetArmed=null; store.result={}; store.star={}; save(); b.textContent='기록 초기화'; b.classList.remove('on'); renderHome(); notice('풀이 기록과 별표를 지웠어요.'); return; }
+  if(resetArmed){ clearTimeout(resetArmed); resetArmed=null; store.result={}; store.star={}; save(); delete feedback.lastResult; saveFeedback(); b.textContent='기록 초기화'; b.classList.remove('on'); renderHome(); notice('풀이 기록과 별표를 지웠어요.'); return; }
   b.textContent='한 번 더 누르면 지워져요'; b.classList.add('on');
   resetArmed=setTimeout(function(){ resetArmed=null; b.textContent='기록 초기화'; b.classList.remove('on'); }, 3000);
 });
@@ -542,11 +589,22 @@ function finish(){
   var skipped=S.list.filter(function(q){ return S.answers[q.id].skipped; }).length;
   $('#r-score').textContent=ok; $('#r-total').textContent='/ '+total+'  ('+pct+'%)'+(skipped?', 미응답 '+skipped:'');
   $('#r-msg').textContent = pct===100?'전부 맞혔어요. 아래 주제별 분포만 한 번 더 훑어보세요.': pct>=80?'거의 다 왔어요. 틀린 문제의 출처 페이지를 다시 읽어 보세요.': pct>=50?'절반 이상 맞혔어요. 틀린 주제를 우선순위로 복습하세요.':'기초 개념부터 다시 보는 게 좋아요. 아래 주제 순서대로 복습하세요.';
-  var tm={}; S.list.forEach(function(q){ var t=q.topic||'기타'; tm[t]=tm[t]||{n:0,ok:0}; tm[t].n++; if(S.answers[q.id].ok) tm[t].ok++; });
+  var tm=Object.create(null); S.list.forEach(function(q){ var t=q.topic||'기타'; tm[t]=tm[t]||{n:0,ok:0}; tm[t].n++; if(S.answers[q.id].ok) tm[t].ok++; });
   var ul=$('#r-topics'); ul.innerHTML='';
   Object.keys(tm).sort(function(a,b){ return tm[a].ok/tm[a].n - tm[b].ok/tm[b].n; }).forEach(function(t){ var p=Math.round(tm[t].ok/tm[t].n*100); ul.appendChild(el('li',null,[ el('span',{text:t}), el('b',{text:tm[t].ok+' / '+tm[t].n}), el('div',{class:'bar'},[el('i',{style:'width:'+p+'%;background:'+(p>=80?'var(--ok)':p>=50?'var(--brand)':'var(--bad)')})]) ])); });
   var wl=$('#r-wrong'); wl.innerHTML='';
   var wrongs=S.list.filter(function(q){ return !S.answers[q.id].ok; });
+  feedback.lastResult = {
+    mode: S.mode,
+    total: total,
+    correct: ok,
+    skipped: skipped,
+    by_topic: Object.keys(tm).map(function(t){ return {topic:t, total:tm[t].n, correct:tm[t].ok}; }),
+    needs_review: wrongs.map(function(q){
+      return {id:q.id, topic:q.topic||'기타', prompt:q.prompt, source:q.source||'', outcome:S.answers[q.id].skipped?'skipped':'incorrect'};
+    })
+  };
+  saveFeedback();
   if(!wrongs.length) wl.appendChild(el('li',{text:'없어요. 수고했어요!'}));
   wrongs.forEach(function(q){ var a=S.answers[q.id]; var ansText = q.type==='short'?[].concat(q.answer)[0] : q.type==='ox'?(q.answer?'O':'X') : q.choices[q.answer]; var mine = a.skipped?'넘김' : q.type==='short'?a.given : q.type==='ox'?(a.given?'O':'X') : q.choices[a.given];
     wl.appendChild(el('li',null,[ el('span',{class:'badge soft',text:q.topic||'기타'}), ' ', document.createTextNode(q.prompt.replace(/_{2,}/g,'____')), el('span',{class:'ans',text:'정답: '+ansText}), el('span',{class:'mine',text:'내 답: '+mine}), q.source?el('span',{class:'src',style:'display:block;font-size:12.5px;color:var(--ink-3);margin-top:2px',text:'출처: '+q.source}):null ])); });

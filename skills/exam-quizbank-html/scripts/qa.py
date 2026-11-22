@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Playwright 동작 QA (선택). 사용: python3 scripts/qa.py 출력파일.html
 학습 모드에서 첫 6문항을 유형에 맞게 풀고(일부는 일부러 틀림) 결과 화면까지 간 뒤,
-시험 모드 제출과 별표/오답 모드 비활성화까지 확인한다. 콘솔/페이지 에러, 대화상자 호출이 있으면 실패.
+시험 제출, 피드백 내보내기와 저장, 별표와 오답 모드 상태를 확인한다.
+콘솔/페이지 에러, 대화상자 호출이 있으면 실패.
 playwright와 chromium(또는 google-chrome)이 없으면 건너뛰고 종료 코드 3.
 """
-import asyncio, os, shutil, sys
+import asyncio, json, os, shutil, sys
 
 try:
     from playwright.async_api import async_playwright
@@ -60,6 +61,21 @@ async def run(path):
         ok("시험: 미응답 인라인 안내", "안 풀었어요" in await pg.inner_text("#actions"))
         await pg.click("text=그래도 채점"); await pg.wait_for_timeout(200)
         ok("시험: 결과 표시", await pg.evaluate("!document.querySelector('#view-result').classList.contains('hide')"))
+        feedback_text = "다음에는 계산 문제를 늘려 줘."
+        await pg.fill("#feedback-note", feedback_text)
+        async with pg.expect_download() as event:
+            await pg.click("#feedback-export")
+        download = await event.value
+        report = json.loads((await download.path()).read_text(encoding="utf-8"))
+        ok("피드백 파일과 메모", download.suggested_filename == "quiz-feedback.json"
+           and report["kind"] == "quizbank-feedback" and report["feedback"] == feedback_text)
+        summary = report["last_result"]
+        ok("피드백에 최근 시험 결과 포함", summary["mode"] == "exam"
+           and summary["total"] == summary["skipped"] == n
+           and len(summary["needs_review"]) == n
+           and all(item["outcome"] == "skipped" for item in summary["needs_review"]))
+        await pg.reload()
+        ok("새로고침 후 피드백 유지", await pg.input_value("#feedback-note") == feedback_text)
         await b.close()
     fails = [r for r in results if not r[1]]
     for name, c in results: print(("PASS " if c else "FAIL ") + name)
