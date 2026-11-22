@@ -55,6 +55,13 @@ uvx --from git+https://github.com/GDGoC-Gachon/gdg-gills gills init
 
 ## 제공하는 스킬
 
+처음 시작할 때는 시험 공지와 자료를 준비하고 Claude Code에서 `/g-setup`, Codex에서 `$g-setup`을 사용합니다.
+
+| 스킬 | 하는 일 |
+|---|---|
+| [`setup`](skills/setup/SKILL.md) | 과목, 시험 범위, 자료를 `STUDY.md`에 정리하고 첫 학습 요청을 안내합니다 |
+| [`wait-what`](skills/wait-what/SKILL.md) | 공부 중 이해하기 어려웠던 대목을 자료의 용어로 다시 설명합니다 |
+
 ### [`exam-quizbank-html`](skills/exam-quizbank-html/SKILL.md)
 
 강의 자료와 시험 공지를 첨부하고 다음처럼 요청합니다. 객관식, 빈칸, 단답형, OX 문항을 만들고 출처와 해설을 붙입니다. 결과물은 인터넷 없이 열 수 있는 HTML 파일 하나입니다.
