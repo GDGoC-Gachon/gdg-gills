@@ -25,6 +25,8 @@ def parse_agents(value: str) -> list[str]:
 
 
 def init(target: Path, agents: list[str]) -> None:
+    if not target.is_dir():
+        raise SystemExit(f"대상 폴더가 없다: {target}")
     skills = sorted(p for p in skills_root().iterdir() if (p / "SKILL.md").is_file())
     if not skills:
         raise SystemExit(f"설치할 스킬이 없다: {skills_root()}")

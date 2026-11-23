@@ -53,7 +53,10 @@ def install(skill: Path, target: Path, agent: str, names: set[str]) -> Path:
     # 기존 설치본을 지우기 전에 변환해서, 정본이 잘못돼도 기존 설치본은 남게 한다.
     skill_md = transform((skill / "SKILL.md").read_text(encoding="utf-8"), skill.name, agent, names)
     dest = target / AGENT_DIRS[agent] / f"{PREFIX}{skill.name}"
-    if dest.exists():
+    # g- 항목은 gills가 관리하므로 링크나 파일이 자리를 차지하고 있어도 폴더로 바꿔 놓는다.
+    if dest.is_symlink() or dest.is_file():
+        dest.unlink()
+    elif dest.exists():
         shutil.rmtree(dest)
     shutil.copytree(skill, dest)
     (dest / "SKILL.md").write_text(skill_md, encoding="utf-8")

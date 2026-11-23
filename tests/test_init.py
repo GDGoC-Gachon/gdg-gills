@@ -108,3 +108,29 @@ def test_linked_claude_md_gets_single_stable_block(tmp_path, fake_skills):
     assert (tmp_path / "CLAUDE.md").is_symlink()
     assert (tmp_path / "AGENTS.md").read_bytes() == before
     assert before.decode().count(BEGIN) == 1
+
+
+def test_missing_target_is_rejected(tmp_path, fake_skills):
+    make_skill(fake_skills, "demo")
+    with pytest.raises(SystemExit):
+        cli.init(tmp_path / "typo", ["claude"])
+    assert not (tmp_path / "typo").exists()
+
+
+def test_link_or_file_in_managed_slot_is_replaced(tmp_path, fake_skills):
+    make_skill(fake_skills, "linked")
+    make_skill(fake_skills, "filed")
+    root = tmp_path / ".claude/skills"
+    root.mkdir(parents=True)
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    (elsewhere / "mine.md").write_text("내 파일\n", encoding="utf-8")
+    (root / "g-linked").symlink_to(elsewhere, target_is_directory=True)
+    (root / "g-filed").write_text("파일\n", encoding="utf-8")
+
+    cli.init(tmp_path, ["claude"])
+
+    for name in ("g-linked", "g-filed"):
+        assert not (root / name).is_symlink()
+        assert (root / name / "SKILL.md").is_file()
+    assert (elsewhere / "mine.md").read_text(encoding="utf-8") == "내 파일\n"
