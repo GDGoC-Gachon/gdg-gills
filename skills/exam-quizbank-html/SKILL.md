@@ -60,7 +60,7 @@ python3 <스킬폴더>/scripts/verify.py "{출력}.html"   # 종료 코드 0이�
 python3 <스킬폴더>/scripts/qa.py "{출력}.html"         # playwright 있으면. 없으면 3으로 끝나며 건너뜀
 python3 <스킬폴더>/scripts/qa_mobile.py "{출력}.html"  # 320~844px 기기 프로필에서 가로 스크롤, 글자 잘림, 겹침 검사
 ```
-`verify.py`가 ERRORS를 내면 `bank.json`을 고치고 4부터 다시. 외부 URL은 0개여야 한다.
+`verify.py`가 ERRORS를 내면 `bank.json`을 고치고 4부터 다시. 문제 데이터 밖의 외부 URL은 0개여야 한다. 문항이나 출처에 글자로 적은 주소는 세지 않는다.
 
 ### 6. 전달
 

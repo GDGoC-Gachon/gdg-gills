@@ -21,8 +21,8 @@ def main():
 
     bank = open(bank_path, encoding="utf-8").read()
     json.loads(bank)  # 문법 오류면 여기서 멈춘다
-    if "</script>" in bank.lower():
-        sys.exit("bank.json 안에 </script> 문자열이 있으면 안 됩니다.")
+    # JSON에서 <는 문자열 안에만 나온다. 이스케이프해 두면 </script>나 <!--가 문항에 있어도 블록이 끊기지 않는다.
+    bank = bank.replace("<", "\\u003c")
 
     s = open(TEMPLATE, encoding="utf-8").read()
     s, n = re.subn(r'(<script id="bank" type="application/json">)(.*?)(</script>)',

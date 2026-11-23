@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """빌드된 문제은행 HTML 정적 검증. 사용: python3 scripts/verify.py 출력파일.html
 검사: JSON 파싱, id 중복, answer 인덱스 범위, 보기 중복, blank 빈칸 유무, short 배열, ox bool,
-      topic/explanation/source 누락, 외부 URL 0개, 폰트 내장 여부, 스크립트 문법(node 있으면).
+      topic/explanation/source 누락, 문제 데이터 밖의 외부 URL 0개, 폰트 내장 여부, 스크립트 문법(node 있으면).
       concept 존재, explanation 길이, why_wrong 커버리지, 금지 문자(em dash, 가운뎃점).
 종료 코드 0 = 통과.
 """
-import json, re, shutil, subprocess, sys, tempfile
+import json, os, re, shutil, subprocess, sys, tempfile
 
 
 def main():
@@ -44,7 +44,8 @@ def main():
             errs.append(f"{qid}: ox는 why_wrong에 반대 답을 고른 사람을 위한 설명 필요 (키 '{'1' if q.get('answer') else '0'}')")
     types = {t: sum(q.get("type") == t for q in qs) for t in ("mc", "blank", "short", "ox")}
     topics = sorted({q.get("topic", "") for q in qs})
-    urls = re.findall(r'https?://[^\s"\')]+', h)
+    # 문항과 출처에 글자로 적힌 주소는 화면에 텍스트로만 나오므로, 문제 데이터 밖(템플릿)의 URL만 센다.
+    urls = re.findall(r'https?://[^\s"\')]+', h[:m.start(1)] + h[m.end(1):])
     banned = sorted(set(re.findall("[\u2014\u00b7]", re.sub(r"base64,[A-Za-z0-9+/=]+", "", h))))
     if banned: errs.append("금지 문자 사용: " + " ".join(repr(c) for c in banned) + " (em dash, 가운뎃점)")
     print(f"문항 {len(qs)} | 유형 {types} | 주제 {topics}")
@@ -55,7 +56,10 @@ def main():
         js = re.findall(r"<script>(.*?)</script>", h, re.S)[-1]
         with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False, encoding="utf-8") as f:
             f.write(js); path = f.name
-        r = subprocess.run(["node", "--check", path], capture_output=True, text=True)
+        try:
+            r = subprocess.run(["node", "--check", path], capture_output=True, text=True)
+        finally:
+            os.unlink(path)
         if r.returncode: errs.append("JS 문법 오류: " + r.stderr.strip()[:200])
         else: print("JS 문법 OK")
     if errs:
