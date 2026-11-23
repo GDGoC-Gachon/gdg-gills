@@ -30,3 +30,17 @@ def test_exam_folder_survives_date_and_scope_changes(tmp_path):
     assert sorted(exams.values()) == [["a" * 32, "b" * 32], ["c" * 32]]
     dates = {json.loads(p.read_text(encoding="utf-8"))["meta"]["date"] for p in tmp_path.glob(".study/exams/*/attempts/*.json")}
     assert dates == {"미정", "2026-10-20 10:00", "2026-12-15"}
+
+
+def test_edited_notes_keep_their_time(tmp_path):
+    for name, note, at in (("a.json", "계산 문제를 늘려 줘.", "2026-10-01T01:00:00.000Z"),
+                           ("b.json", "계산 문제를 늘려 줘.", "2026-10-01T01:00:00.000Z"),
+                           ("c.json", "계산 문제와 단위 변환을 늘려 줘.", "2026-10-02T01:00:00.000Z")):
+        report = {"kind": "quizbank-feedback", "version": 2, "meta": {"course": "자료구조", "exam": "중간고사"},
+                  "bank_id": "abc", "attempts": [], "last_result": None, "feedback": note, "feedback_at": at}
+        (tmp_path / name).write_text(json.dumps(report), encoding="utf-8")
+        subprocess.run([sys.executable, str(SCRIPT), str(tmp_path), str(tmp_path / name)], check=True)
+
+    notes = [json.loads(p.read_text(encoding="utf-8")) for p in tmp_path.glob(".study/exams/*/feedback/*.json")]
+    assert len(notes) == 2
+    assert max(notes, key=lambda n: n["feedback_at"])["feedback"] == "계산 문제와 단위 변환을 늘려 줘."

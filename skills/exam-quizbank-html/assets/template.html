@@ -324,9 +324,13 @@ var feedbackStatus = $('#feedback-status');
 var studyStatus = $('#study-status');
 var syncedAttempts = new Set();
 var syncing = false;
+var syncAgain = false;
+var syncedNote = '';
 feedbackNote.value = feedback.note || '';
 if(studySession){
-  $('#storage-note').textContent = '채점이 끝난 풀이는 이 컴퓨터의 .study 폴더에 자동 저장됩니다.';
+  $('#storage-note').textContent = '채점이 끝난 풀이와 피드백 메모는 이 컴퓨터의 .study 폴더에 자동 저장됩니다.';
+  $('#feedback-help').textContent = '바꾸고 싶은 점이 있으면 적어 두세요. 입력을 마치면 .study 폴더에 자동 저장되고, 다음 문제은행을 만들 때 반영됩니다.';
+  feedbackNote.addEventListener('change', syncStudy);
   window.addEventListener('focus', syncStudy);
   syncStudy();
 }
@@ -374,6 +378,7 @@ function clearAttempts(){
 }
 feedbackNote.addEventListener('input', function(){
   feedback.note = feedbackNote.value;
+  feedback.noted_at = new Date().toISOString();
   saveFeedback();
 });
 function makeReport(attempts, note){
@@ -383,6 +388,7 @@ function makeReport(attempts, note){
     meta: {course: META.course||'', exam: META.exam||'', date: META.date||'', scope: META.scope||''},
     bank_id: bankId,
     feedback: note,
+    feedback_at: note ? (feedback.noted_at || null) : null,
     attempts: attempts,
     last_result: attempts[attempts.length-1] || null
   };
@@ -392,8 +398,28 @@ function showStudyStatus(message, warning){
   studyStatus.classList.add('show');
   studyStatus.classList.toggle('warn', warning);
 }
+function postStudy(report){
+  return fetch('/attempts', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json', 'X-Study-Token': studySession.content},
+    body: JSON.stringify(report)
+  }).then(function(response){ if(!response.ok) throw new Error(String(response.status)); });
+}
+async function syncNote(){
+  var note = feedbackNote.value.trim();
+  if(!note || note===syncedNote) return;
+  try {
+    await postStudy(makeReport([], note));
+    syncedNote = note;
+    if(feedbackNote.value.trim()===note){ feedbackStatus.textContent = '메모를 .study에 저장했어요.'; feedbackStatus.classList.add('show'); }
+  } catch(e){
+    feedbackStatus.textContent = '메모 자동 저장에 실패했어요. 로컬 실행을 확인하고 새로고침하거나 JSON으로 저장하세요.';
+    feedbackStatus.classList.add('show');
+  }
+}
 async function syncStudy(){
-  if(!studySession || syncing) return;
+  if(!studySession) return;
+  if(syncing){ syncAgain = true; return; }
   syncing = true;
   try {
     var nextAttempt = function(){
@@ -403,20 +429,16 @@ async function syncStudy(){
     };
     for(var attempt = nextAttempt(); attempt; attempt = nextAttempt()){
       showStudyStatus('.study에 저장 중이에요.', false);
-      var response = await fetch('/attempts', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json', 'X-Study-Token': studySession.content},
-        body: JSON.stringify(makeReport([attempt], ''))
-      });
-      if(!response.ok) throw new Error(String(response.status));
+      await postStudy(makeReport([attempt], ''));
       syncedAttempts.add(attempt.attempt_id);
     }
     if(syncedAttempts.size) showStudyStatus('.study에 저장했어요.', false);
   } catch(e){
     showStudyStatus('자동 저장에 실패했어요. 로컬 실행을 확인하고 새로고침하거나 JSON으로 저장하세요.', true);
-  } finally {
-    syncing = false;
   }
+  await syncNote();
+  syncing = false;
+  if(syncAgain){ syncAgain = false; syncStudy(); }
 }
 function exportFeedback(){
   var report = makeReport(completedAttempts(), feedbackNote.value.trim());
@@ -602,7 +624,7 @@ function answer(given){
     if(S.i===S.list.length-1) recordAttempt();
     renderQ();
   }
-  else { renderQ(); if(S.i<S.list.length-1 && q.type!=='short') setTimeout(function(){ S.i++; renderQ(); }, 180); }
+  else { renderQ(); var session=S, at=S.i; if(at<S.list.length-1 && q.type!=='short') setTimeout(function(){ if(S===session && S.i===at && !$('#view-quiz').classList.contains('hide')){ S.i++; renderQ(); } }, 180); }
 }
 function next(){ if(S.i<S.list.length-1){ S.i++; renderQ(); } else finish(); }
 function finishExam(force){
