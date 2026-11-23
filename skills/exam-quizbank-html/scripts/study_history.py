@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""피드백 JSON을 작업 폴더의 .study에 가져온다."""
+"""피드백 JSON을 과목 폴더의 .study에 가져온다."""
 
 import argparse
 import hashlib
@@ -89,11 +89,11 @@ def save_history(workspace, prepared):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("workspace", type=Path, help="학습 작업 폴더")
+    parser.add_argument("workspace", type=Path, help="과목 폴더")
     parser.add_argument("reports", type=Path, nargs="+", help="피드백 JSON 경로")
     args = parser.parse_args()
     if not args.workspace.is_dir():
-        parser.error("학습 작업 폴더가 있어야 합니다.")
+        parser.error("과목 폴더가 있어야 합니다.")
     try:
         imports = [prepare(json.loads(source.read_text(encoding="utf-8-sig"))) for source in args.reports]
         for prepared in imports:

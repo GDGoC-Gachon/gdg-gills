@@ -77,12 +77,12 @@ def open_study_server(workspace, html_path, port):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("workspace", type=Path, help="학습 작업 폴더")
+    parser.add_argument("workspace", type=Path, help="과목 폴더")
     parser.add_argument("html", type=Path, help="문제은행 HTML 경로")
     parser.add_argument("--port", type=int, default=8765, help="로컬 포트 (0이면 자동 선택)")
     args = parser.parse_args()
     if not args.workspace.is_dir():
-        parser.error("학습 작업 폴더가 있어야 합니다.")
+        parser.error("과목 폴더가 있어야 합니다.")
     if not 0 <= args.port <= 65535:
         parser.error("포트는 0부터 65535까지 지정할 수 있습니다.")
     try:
