@@ -1,0 +1,108 @@
+#!/usr/bin/env python3
+"""피드백 JSON을 작업 폴더의 .study에 가져온다."""
+
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+from tempfile import NamedTemporaryFile
+
+
+def fingerprint(value):
+    data = json.dumps(value, ensure_ascii=False, sort_keys=True).encode("utf-8")
+    return hashlib.sha256(data).hexdigest()
+
+
+def prepare(report):
+    if not isinstance(report, dict) or report.get("kind") != "quizbank-feedback":
+        raise ValueError("문제은행 피드백 JSON이 아닙니다.")
+    version = report.get("version")
+    if version not in (1, 2):
+        raise ValueError("지원하는 피드백 버전은 1과 2입니다.")
+    meta = report.get("meta")
+    if not isinstance(meta, dict):
+        raise ValueError("시험 정보가 필요합니다.")
+    meta = {key: meta.get(key, "") for key in ("course", "exam", "date", "scope")}
+    if not all(isinstance(value, str) for value in meta.values()):
+        raise ValueError("시험 정보는 문자열이어야 합니다.")
+    identity = [" ".join(meta[key].split()).casefold() for key in ("course", "exam", "date")]
+    if not identity[2]:
+        identity.append(" ".join(meta["scope"].split()).casefold())
+    exam_id = fingerprint(identity)
+
+    latest = report.get("last_result")
+    attempts = ([latest] if latest is not None else []) if version == 1 else report.get("attempts")
+    if not isinstance(attempts, list) or any(not isinstance(attempt, dict) for attempt in attempts):
+        raise ValueError("풀이 이력 형식이 올바르지 않습니다.")
+    bank_id = report.get("bank_id") if version == 2 else None
+    records = {}
+    for attempt in attempts:
+        attempt_id = attempt.get("attempt_id")
+        record = {"meta": meta, **{key: value for key, value in attempt.items() if key != "meta"}}
+        if attempt_id is None:
+            attempt_id = "legacy-" + fingerprint(record)
+        elif isinstance(attempt_id, str) and re.fullmatch(r"[a-f0-9]{32}", attempt_id):
+            record["bank_id"] = bank_id
+        else:
+            raise ValueError("풀이 ID 형식이 올바르지 않습니다.")
+        record["attempt_id"] = attempt_id
+        path = Path("attempts", attempt_id + ".json")
+        if path in records and records[path] != record:
+            raise ValueError(f"풀이 ID가 다른 내용에 재사용됐습니다 ({attempt_id}).")
+        records[path] = record
+
+    note = report.get("feedback", "")
+    if not isinstance(note, str):
+        raise ValueError("피드백 메모는 문자열이어야 합니다.")
+    if note.strip():
+        record = {"meta": meta, "bank_id": bank_id, "feedback": note.strip()}
+        records[Path("feedback", fingerprint(record) + ".json")] = record
+    return exam_id, records
+
+
+def write_record(path, record):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temp = NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False)
+    temporary_path = Path(temp.name)
+    try:
+        with temp:
+            temp.write(json.dumps(record, ensure_ascii=False, indent=2) + "\n")
+        try:
+            os.link(temporary_path, path)
+        except FileExistsError:
+            if json.loads(path.read_text(encoding="utf-8")) != record:
+                raise ValueError(f"기존 이력과 내용이 다릅니다 ({path.name}).")
+            return False
+        return True
+    finally:
+        temporary_path.unlink()
+
+
+def save_history(workspace, prepared):
+    exam_id, records = prepared
+    exam_dir = workspace / ".study" / "exams" / exam_id
+    added = sum(write_record(exam_dir / path, record) for path, record in records.items())
+    return exam_dir, added, len(records) - added
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("workspace", type=Path, help="학습 작업 폴더")
+    parser.add_argument("reports", type=Path, nargs="+", help="피드백 JSON 경로")
+    args = parser.parse_args()
+    if not args.workspace.is_dir():
+        parser.error("학습 작업 폴더가 있어야 합니다.")
+    try:
+        imports = [prepare(json.loads(source.read_text(encoding="utf-8-sig"))) for source in args.reports]
+        for prepared in imports:
+            exam_dir, added, existing = save_history(args.workspace, prepared)
+            if added or existing:
+                print(f"{exam_dir} (새 기록 {added}건, 기존 기록 {existing}건)")
+    except (OSError, ValueError) as exc:
+        parser.exit(1, f"이력을 가져오지 못했습니다 ({exc}).\n")
+
+
+if __name__ == "__main__":
+    main()

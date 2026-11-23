@@ -157,6 +157,7 @@ code{font-family:var(--mono);font-size:.92em;background:var(--accent-soft);paddi
 .filters{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 .score{display:flex;align-items:baseline;gap:8px;margin:4px 0 10px}
 .score b{font-size:40px;font-weight:700;letter-spacing:-1px}.score span{color:var(--ink-3)}
+#r-export{margin-top:14px}
 .topics{list-style:none;margin:12px 0 0;padding:0;display:flex;flex-direction:column;gap:8px}
 .topics li{display:grid;grid-template-columns:1fr auto;gap:4px 12px;align-items:center;font-size:14.5px}
 .topics .bar{grid-column:1/-1}
@@ -238,6 +239,8 @@ code{font-family:var(--mono);font-size:.92em;background:var(--accent-soft);paddi
       <div class="score"><b id="r-score">0</b><span id="r-total">/ 0</span></div>
       <p id="r-msg"></p>
       <ul class="topics" id="r-topics"></ul>
+      <p class="notice" id="study-status" role="status"></p>
+      <button type="button" class="btn ghost" id="r-export">풀이 이력 JSON 저장</button>
     </section>
     <section class="panel">
       <h2>다시 볼 문제</h2>
@@ -250,7 +253,7 @@ code{font-family:var(--mono);font-size:.92em;background:var(--accent-soft);paddi
   </main>
   <section class="panel feedback" id="feedback-panel">
     <h2><label for="feedback-note">다음 문제은행에 반영할 피드백</label></h2>
-    <p id="feedback-help">AI가 준 피드백이나 바꾸고 싶은 점을 적어 두세요. JSON을 저장해 다음 문제은행을 만들 때 학습 자료와 함께 첨부하면 됩니다.</p>
+    <p id="feedback-help">바꾸고 싶은 점이 있으면 적어 두세요. 다음 문제은행을 만들 때 완료한 풀이 이력과 메모가 담긴 JSON을 학습 자료와 함께 첨부하세요.</p>
     <textarea id="feedback-note" rows="4" aria-describedby="feedback-help" placeholder="예: 캐시 계산 문제를 늘리고, 단위 변환 과정도 해설에 넣어 줘."></textarea>
     <button type="button" class="btn ghost" id="feedback-export">피드백 JSON 저장</button>
     <p class="notice" id="feedback-status" role="status"></p>
@@ -288,11 +291,16 @@ code{font-family:var(--mono);font-size:.92em;background:var(--accent-soft);paddi
 /* ---------- 데이터 ---------- */
 var BANK; try { BANK = JSON.parse(document.getElementById('bank').textContent); } catch(e){ document.body.innerHTML = '<p style="padding:24px">문제 데이터(JSON)에 오류가 있습니다: '+e.message+'</p>'; return; }
 var META = BANK.meta || {}, Q = (BANK.questions||[]).map(function(q,i){ q.id = q.id || ('q'+(i+1)); return q; });
+var studySession = document.querySelector('meta[name="study-session"]');
 var KEY = 'qb:' + (META.course||'') + ':' + (META.exam||'') + ':' + Q.length;
+if(studySession) KEY += ':workspace:' + studySession.dataset.workspace;
 var bankData = JSON.stringify(BANK);
 var bankHash = 2166136261;
 for (var i=0; i<bankData.length; i++) bankHash = Math.imul(bankHash ^ bankData.charCodeAt(i), 16777619);
-var feedbackKey = KEY + ':feedback:' + (bankHash >>> 0).toString(16);
+var bankId = (bankHash >>> 0).toString(16);
+var feedbackKey = KEY + ':feedback:' + bankId;
+var attemptPrefix = feedbackKey + ':attempt:';
+var pendingAttempts = new Map();
 var store = load(KEY);
 var feedback = load(feedbackKey);
 function load(key){ try { return JSON.parse(localStorage.getItem(key)) || {}; } catch(e){ return {}; } }
@@ -313,31 +321,114 @@ function show(id){ ['home','quiz','result'].forEach(function(v){ $('#view-'+v).c
 /* ---------- 피드백 ---------- */
 var feedbackNote = $('#feedback-note');
 var feedbackStatus = $('#feedback-status');
+var studyStatus = $('#study-status');
+var syncedAttempts = new Set();
+var syncing = false;
 feedbackNote.value = feedback.note || '';
+if(studySession){
+  $('#storage-note').textContent = '채점이 끝난 풀이는 이 컴퓨터의 .study 폴더에 자동 저장됩니다.';
+  window.addEventListener('focus', syncStudy);
+  syncStudy();
+}
 function saveFeedback(){
   var saved = write(feedbackKey, feedback);
+  showStorageStatus(saved && pendingAttempts.size===0);
+}
+function showStorageStatus(saved){
   feedbackStatus.textContent = saved ? '' : '브라우저에 저장할 수 없어요. 페이지를 닫기 전에 JSON을 저장하세요.';
   feedbackStatus.classList.toggle('show', !saved);
+}
+function attemptKeys(){
+  return Object.keys(localStorage).filter(function(key){ return key.startsWith(attemptPrefix); });
+}
+function completedAttempts(){
+  var attempts = [];
+  try {
+    var legacy = load(feedbackKey).lastResult;
+    if(legacy) attempts.push(legacy);
+    attemptKeys().forEach(function(key){
+      var attempt = load(key);
+      if(attempt.attempt_id) attempts.push(attempt);
+    });
+  } catch(e){}
+  attempts.push.apply(attempts, Array.from(pendingAttempts.values()));
+  return attempts.sort(function(a,b){ return (a.completed_at||'').localeCompare(b.completed_at||''); });
+}
+function saveAttempt(attempt){
+  var bytes = crypto.getRandomValues(new Uint8Array(16));
+  attempt.attempt_id = Array.from(bytes, function(byte){ return byte.toString(16).padStart(2,'0'); }).join('');
+  attempt.completed_at = new Date().toISOString();
+  if(!write(attemptPrefix + attempt.attempt_id, attempt)){
+    pendingAttempts.set(attempt.attempt_id, attempt);
+    showStorageStatus(false);
+  }
+  syncStudy();
+}
+function clearAttempts(){
+  pendingAttempts.clear();
+  delete feedback.lastResult;
+  var cleared = true;
+  try { attemptKeys().forEach(function(key){ localStorage.removeItem(key); }); }
+  catch(e){ cleared = false; }
+  showStorageStatus(write(feedbackKey, feedback) && cleared);
 }
 feedbackNote.addEventListener('input', function(){
   feedback.note = feedbackNote.value;
   saveFeedback();
 });
-$('#feedback-export').addEventListener('click', function(){
-  var report = {
+function makeReport(attempts, note){
+  return {
     kind: 'quizbank-feedback',
-    version: 1,
+    version: 2,
     meta: {course: META.course||'', exam: META.exam||'', date: META.date||'', scope: META.scope||''},
-    feedback: feedbackNote.value.trim(),
-    last_result: feedback.lastResult || null
+    bank_id: bankId,
+    feedback: note,
+    attempts: attempts,
+    last_result: attempts[attempts.length-1] || null
   };
+}
+function showStudyStatus(message, warning){
+  studyStatus.textContent = message;
+  studyStatus.classList.add('show');
+  studyStatus.classList.toggle('warn', warning);
+}
+async function syncStudy(){
+  if(!studySession || syncing) return;
+  syncing = true;
+  try {
+    var nextAttempt = function(){
+      return completedAttempts().find(function(attempt){
+        return attempt.attempt_id && !syncedAttempts.has(attempt.attempt_id);
+      });
+    };
+    for(var attempt = nextAttempt(); attempt; attempt = nextAttempt()){
+      showStudyStatus('.study에 저장 중이에요.', false);
+      var response = await fetch('/attempts', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json', 'X-Study-Token': studySession.content},
+        body: JSON.stringify(makeReport([attempt], ''))
+      });
+      if(!response.ok) throw new Error(String(response.status));
+      syncedAttempts.add(attempt.attempt_id);
+    }
+    if(syncedAttempts.size) showStudyStatus('.study에 저장했어요.', false);
+  } catch(e){
+    showStudyStatus('자동 저장에 실패했어요. 로컬 실행을 확인하고 새로고침하거나 JSON으로 저장하세요.', true);
+  } finally {
+    syncing = false;
+  }
+}
+function exportFeedback(){
+  var report = makeReport(completedAttempts(), feedbackNote.value.trim());
   var url = URL.createObjectURL(new Blob([JSON.stringify(report, null, 2)+'\n'], {type:'application/json'}));
   var link = el('a', {href:url, download:'quiz-feedback.json'});
   document.body.appendChild(link);
   link.click();
   link.remove();
   setTimeout(function(){ URL.revokeObjectURL(url); }, 1000);
-});
+}
+$('#r-export').addEventListener('click', exportFeedback);
+$('#feedback-export').addEventListener('click', exportFeedback);
 
 /* ---------- 테마 ---------- */
 var theme;
@@ -374,7 +465,7 @@ $('#opt-shuffle-choices').addEventListener('click', function(){ store.opt.shuffl
 var resetArmed=null;
 $('#opt-reset').addEventListener('click', function(){
   var b=$('#opt-reset');
-  if(resetArmed){ clearTimeout(resetArmed); resetArmed=null; store.result={}; store.star={}; save(); delete feedback.lastResult; saveFeedback(); b.textContent='기록 초기화'; b.classList.remove('on'); renderHome(); notice('풀이 기록과 별표를 지웠어요.'); return; }
+  if(resetArmed){ clearTimeout(resetArmed); resetArmed=null; store.result={}; store.star={}; save(); clearAttempts(); b.textContent='기록 초기화'; b.classList.remove('on'); renderHome(); notice('풀이 기록과 별표를 지웠어요.'); return; }
   b.textContent='한 번 더 누르면 지워져요'; b.classList.add('on');
   resetArmed=setTimeout(function(){ resetArmed=null; b.textContent='기록 초기화'; b.classList.remove('on'); }, 3000);
 });
@@ -487,7 +578,7 @@ function renderQ(){
   }
 }
 function grade(q, given){
-  if(given===null||given===undefined||given==='') return {ok:false, skipped:true};
+  if(isSkipped(given)) return {ok:false, skipped:true};
   if(q.type==='short'){
     var ans=[].concat(q.answer).map(String), g=String(given).trim();
     if(ans.some(function(x){ return x.trim()===g; })) return {ok:true};
@@ -498,15 +589,24 @@ function grade(q, given){
   }
   return {ok: given===q.answer};
 }
+function isSkipped(given){
+  return given==null || (typeof given==='string' && given.trim()==='');
+}
 function answer(given){
   var q=cur(); if(S.answers[q.id] && S.mode!=='exam') return;
   var r = grade(q, given); r.given=given; S.answers[q.id]=r;
-  if(S.mode!=='exam'){ if(r.ok) S.okCount++; else S.badCount++; store.result[q.id]= r.ok?'o':'x'; save(); renderQ(); }
+  if(S.mode!=='exam'){
+    if(r.ok) S.okCount++; else S.badCount++;
+    store.result[q.id]=r.ok?'o':'x';
+    save();
+    if(S.i===S.list.length-1) recordAttempt();
+    renderQ();
+  }
   else { renderQ(); if(S.i<S.list.length-1 && q.type!=='short') setTimeout(function(){ S.i++; renderQ(); }, 180); }
 }
 function next(){ if(S.i<S.list.length-1){ S.i++; renderQ(); } else finish(); }
 function finishExam(force){
-  var missingIdx = []; S.list.forEach(function(q,i){ var a=S.answers[q.id]; if(!a || a.given===null || a.given===undefined || a.given==='') missingIdx.push(i); });
+  var missingIdx = []; S.list.forEach(function(q,i){ var a=S.answers[q.id]; if(!a || isSkipped(a.given)) missingIdx.push(i); });
   if(missingIdx.length && !force){
     var act=$('#actions'); act.innerHTML='';
     act.appendChild(el('div',{class:'notice warn show',text:missingIdx.length+'문제를 아직 안 풀었어요.'}));
@@ -520,31 +620,48 @@ function finishExam(force){
   S.list.forEach(function(q){ var a=S.answers[q.id]||{given:null}; var r=grade(q,a.given); r.given=a.given; S.answers[q.id]=r; if(r.ok) S.okCount++; else S.badCount++; store.result[q.id]=r.ok?'o':'x'; });
   save(); finish();
 }
-function finish(){
-  var total=S.list.length, ok=S.okCount, pct=Math.round(ok/total*100);
+function answerText(q, value){
+  if(q.type==='short') return String(value);
+  if(q.type==='ox') return value?'O':'X';
+  return q.choices[value];
+}
+function recordAttempt(){
+  if(S.completed) return S.completed;
   var skipped=S.list.filter(function(q){ return S.answers[q.id].skipped; }).length;
-  $('#r-score').textContent=ok; $('#r-total').textContent='/ '+total+'  ('+pct+'%)'+(skipped?', 미응답 '+skipped:'');
-  $('#r-msg').textContent = pct===100?'전부 맞혔어요. 아래 주제별 분포만 한 번 더 훑어보세요.': pct>=80?'거의 다 왔어요. 틀린 문제의 출처 페이지를 다시 읽어 보세요.': pct>=50?'절반 이상 맞혔어요. 틀린 주제를 우선순위로 복습하세요.':'기초 개념부터 다시 보는 게 좋아요. 아래 주제 순서대로 복습하세요.';
   var tm=Object.create(null); S.list.forEach(function(q){ var t=q.topic||'기타'; tm[t]=tm[t]||{n:0,ok:0}; tm[t].n++; if(S.answers[q.id].ok) tm[t].ok++; });
-  var ul=$('#r-topics'); ul.innerHTML='';
-  Object.keys(tm).sort(function(a,b){ return tm[a].ok/tm[a].n - tm[b].ok/tm[b].n; }).forEach(function(t){ var p=Math.round(tm[t].ok/tm[t].n*100); ul.appendChild(el('li',null,[ el('span',{text:t}), el('b',{text:tm[t].ok+' / '+tm[t].n}), el('div',{class:'bar'},[el('i',{style:'width:'+p+'%;background:'+(p>=80?'var(--ok)':p>=50?'var(--brand)':'var(--bad)')})]) ])); });
-  var wl=$('#r-wrong'); wl.innerHTML='';
-  var wrongs=S.list.filter(function(q){ return !S.answers[q.id].ok; });
-  feedback.lastResult = {
+  var needsReview=S.list.filter(function(q){ return !S.answers[q.id].ok; }).map(function(q){
+    var a=S.answers[q.id];
+    return {
+      id: q.id, topic: q.topic||'기타', prompt: q.prompt, source: q.source||'',
+      outcome: a.skipped?'skipped':'incorrect',
+      given: a.skipped?null:answerText(q, a.given),
+      expected: answerText(q, q.type==='short'?[].concat(q.answer)[0]:q.answer)
+    };
+  });
+  S.completed = {
     mode: S.mode,
-    total: total,
-    correct: ok,
+    total: S.list.length,
+    correct: S.okCount,
     skipped: skipped,
     by_topic: Object.keys(tm).map(function(t){ return {topic:t, total:tm[t].n, correct:tm[t].ok}; }),
-    needs_review: wrongs.map(function(q){
-      return {id:q.id, topic:q.topic||'기타', prompt:q.prompt, source:q.source||'', outcome:S.answers[q.id].skipped?'skipped':'incorrect'};
-    })
+    needs_review: needsReview
   };
-  saveFeedback();
-  if(!wrongs.length) wl.appendChild(el('li',{text:'없어요. 수고했어요!'}));
-  wrongs.forEach(function(q){ var a=S.answers[q.id]; var ansText = q.type==='short'?[].concat(q.answer)[0] : q.type==='ox'?(q.answer?'O':'X') : q.choices[q.answer]; var mine = a.skipped?'넘김' : q.type==='short'?a.given : q.type==='ox'?(a.given?'O':'X') : q.choices[a.given];
-    wl.appendChild(el('li',null,[ el('span',{class:'badge soft',text:q.topic||'기타'}), ' ', document.createTextNode(q.prompt.replace(/_{2,}/g,'____')), el('span',{class:'ans',text:'정답: '+ansText}), el('span',{class:'mine',text:'내 답: '+mine}), q.source?el('span',{class:'src',style:'display:block;font-size:12.5px;color:var(--ink-3);margin-top:2px',text:'출처: '+q.source}):null ])); });
-  $('#r-retry').classList.toggle('hide', !wrongs.length);
+  saveAttempt(S.completed);
+  return S.completed;
+}
+function finish(){
+  var result=recordAttempt(), total=result.total, ok=result.correct, skipped=result.skipped;
+  var pct=Math.round(ok/total*100), needsReview=result.needs_review;
+  $('#r-score').textContent=ok; $('#r-total').textContent='/ '+total+'  ('+pct+'%)'+(skipped?', 미응답 '+skipped:'');
+  $('#r-msg').textContent = pct===100?'전부 맞혔어요. 아래 주제별 분포만 한 번 더 훑어보세요.': pct>=80?'거의 다 왔어요. 틀린 문제의 출처 페이지를 다시 읽어 보세요.': pct>=50?'절반 이상 맞혔어요. 틀린 주제를 우선순위로 복습하세요.':'기초 개념부터 다시 보는 게 좋아요. 아래 주제 순서대로 복습하세요.';
+  var ul=$('#r-topics'); ul.innerHTML='';
+  result.by_topic.slice().sort(function(a,b){ return a.correct/a.total - b.correct/b.total; }).forEach(function(t){ var p=Math.round(t.correct/t.total*100); ul.appendChild(el('li',null,[ el('span',{text:t.topic}), el('b',{text:t.correct+' / '+t.total}), el('div',{class:'bar'},[el('i',{style:'width:'+p+'%;background:'+(p>=80?'var(--ok)':p>=50?'var(--brand)':'var(--bad)')})]) ])); });
+  var wl=$('#r-wrong'); wl.innerHTML='';
+  if(!needsReview.length) wl.appendChild(el('li',{text:'없어요. 수고했어요!'}));
+  needsReview.forEach(function(item){
+    wl.appendChild(el('li',null,[ el('span',{class:'badge soft',text:item.topic}), ' ', document.createTextNode(item.prompt.replace(/_{2,}/g,'____')), el('span',{class:'ans',text:'정답: '+item.expected}), el('span',{class:'mine',text:'내 답: '+(item.given===null?'넘김':item.given)}), item.source?el('span',{class:'src',style:'display:block;font-size:12.5px;color:var(--ink-3);margin-top:2px',text:'출처: '+item.source}):null ]));
+  });
+  $('#r-retry').classList.toggle('hide', !needsReview.length);
   show('result');
 }
 $('#r-retry').addEventListener('click', function(){ start('wrong'); });
