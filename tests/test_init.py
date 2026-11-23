@@ -1,4 +1,6 @@
 import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -43,6 +45,28 @@ def test_real_skill_installs_for_both_agents(tmp_path):
         assert f"\nname: g-{REAL}\n" in skill_md
         assert installed == source
     assert keys(tmp_path / f".agents/skills/g-{REAL}/SKILL.md") <= CODEX_KEYS
+
+
+def test_installed_setup_script_writes_course_documents(tmp_path):
+    cli.init(tmp_path, ["codex"])
+    script = tmp_path / ".agents/skills/g-setup/scripts/setup_workspace.py"
+    course = tmp_path / "자료 구조"
+    course.mkdir()
+    draft = tmp_path / "draft.md"
+    draft.write_text("# 자료 구조\n\n- 시험: 중간고사\n", encoding="utf-8")
+    guide = course / "agent.md"
+    guide.write_text("# 사용자 지침\n", encoding="utf-8")
+
+    command = [sys.executable, str(script), str(course)]
+    subprocess.run([*command, "--study-draft", str(draft)], check=True)
+    first_guide = guide.read_bytes()
+    assert (course / "STUDY.md").read_bytes() == draft.read_bytes()
+    assert first_guide.decode().startswith("# 사용자 지침\n")
+    assert "[STUDY.md](STUDY.md)" in first_guide.decode()
+
+    subprocess.run(command, check=True)
+    assert guide.read_bytes() == first_guide
+    assert (course / "STUDY.md").read_bytes() == draft.read_bytes()
 
 
 def test_codex_keeps_only_allowed_keys_and_rewrites_paths(tmp_path, fake_skills):
