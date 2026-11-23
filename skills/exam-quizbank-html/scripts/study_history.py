@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import re
 from tempfile import NamedTemporaryFile
+import unicodedata
 
 
 def fingerprint(value):
@@ -27,10 +28,9 @@ def prepare(report):
     meta = {key: meta.get(key, "") for key in ("course", "exam", "date", "scope")}
     if not all(isinstance(value, str) for value in meta.values()):
         raise ValueError("시험 정보는 문자열이어야 합니다.")
-    identity = [" ".join(meta[key].split()).casefold() for key in ("course", "exam", "date")]
-    if not identity[2]:
-        identity.append(" ".join(meta["scope"].split()).casefold())
-    exam_id = fingerprint(identity)
+    # 일시와 범위는 미정에서 확정되거나 표기가 바뀌므로 ID에 넣지 않고 기록마다 meta로 남긴다.
+    exam_id = fingerprint(["".join(unicodedata.normalize("NFKC", meta[key]).split()).casefold()
+                           for key in ("course", "exam")])
 
     latest = report.get("last_result")
     attempts = ([latest] if latest is not None else []) if version == 1 else report.get("attempts")
