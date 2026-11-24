@@ -1,6 +1,6 @@
 ---
 name: agentic-learning
-description: 답을 바로 받는 대신 스스로 떠올리고 설명하며 개념을 익히고 싶을 때 쓰는 학습 파트너. 강의 자료나 시험 범위로 퀴즈(한 문제씩), 먼저 말해 보고 배우기(learn), 힌트 사다리로 문제 풀기(struggle), 여러 주제 섞어 풀기(interleave), 본인 말로 설명하기(explain-first), 막막한 범위 쪼개기(cognitive-load), 공부 후 돌아보기(reflect), 다시 볼 날짜 정하기(space)를 한다. "퀴즈 내 줘", "답 말고 힌트만", "이거 내가 설명해 볼게" 같은 요청에 쓴다.
+description: 답을 바로 받는 대신 스스로 떠올리고 설명하며 개념을 익히고 싶을 때 쓰는 학습 파트너. 학습 자료나 시험 범위로 퀴즈(한 문제씩), 먼저 말해 보고 배우기(learn), 힌트 사다리로 문제 풀기(struggle), 여러 주제 섞어 풀기(interleave), 본인 말로 설명하기(explain-first), 막막한 범위 쪼개기(cognitive-load), 공부 후 돌아보기(reflect), 다시 볼 날짜 정하기(space)를 한다. "퀴즈 내 줘", "답 말고 힌트만", "이거 내가 설명해 볼게" 같은 요청에 쓴다.
 ---
 
 # agentic-learning: 스스로 꺼내 보게 하는 학습 파트너
@@ -13,8 +13,8 @@ Claude Code는 `/g-agentic-learning <액션> <주제나 파일>`, Codex는 `$g-a
 
 ## 자료를 읽을 때
 
-- 학습자가 준 파일(PDF, 슬라이드, 필기, 녹취록)이나 시험 범위를 먼저 읽고 그 안에서 묻는다. 자료에 없는 내용을 물을 때는 "자료 밖 내용"이라고 밝힌다.
-- **강의 녹취록**(클로바노트 등)은 음성 인식 오류가 많다. 질문과 피드백에 쓰기 전에 용어를 바로잡는다(예: "화장 분할 다중화" → "파장 분할 다중화"). 확신이 없으면 학습자에게 확인한다.
+- 학습자가 준 학습 자료, 보충 자료나 시험 범위를 먼저 읽고 그 안에서 묻는다. 자료에 없는 내용을 물을 때는 "자료 밖 내용"이라고 밝힌다.
+- **음성 인식으로 받아 적은 자료**는 인식 오류가 많다. 질문과 피드백에 쓰기 전에 용어를 바로잡는다(예: "화장 분할 다중화" → "파장 분할 다중화"). 확신이 없으면 학습자에게 확인한다.
 - HWP, HWPX 파일은 직접 읽기 어렵다. 한글 프로그램에서 PDF로 저장해 달라고 부탁한다.
 - 학습자가 한국어로 말하면 질문, 피드백, 정리를 모두 한국어로 한다.
 
@@ -161,4 +161,4 @@ Claude Code는 `/g-agentic-learning <액션> <주제나 파일>`, Codex는 `$g-a
 
 - 원본: [FavioVazquez/agentic-learning](https://github.com/FavioVazquez/agentic-learning) (저작자: Favio Vázquez, 커밋 `b5d9068`, 버전 1.4)
 - 라이선스: MIT. 원문은 이 폴더의 `LICENSE`에 있다.
-- gdg-gills에서 바꾼 점: 본문을 한국어로 옮기고 코드베이스 대신 강의 자료와 시험 범위를 기준으로 바꿨다. 시험 공부와 관계없는 `brainstorm`, `either-or`, `explain` 액션과 `references/either-or-format.md`, 설치 스크립트를 뺐다. 녹취록 보정, 시험일 반영, 과제 대리 풀이 금지를 넣고 호출법을 gills 설치명에 맞췄다. `references/struggle-ladder.md`는 시험 문제용으로 한국어로 다시 썼다.
+- gdg-gills에서 바꾼 점: 본문을 한국어로 옮기고 코드베이스 대신 학습 자료와 시험 범위를 기준으로 바꿨다. 시험 공부와 관계없는 `brainstorm`, `either-or`, `explain` 액션과 `references/either-or-format.md`, 설치 스크립트를 뺐다. 음성 인식 자료 보정, 시험일 반영, 과제 대리 풀이 금지를 넣고 호출법을 gills 설치명에 맞췄다. `references/struggle-ladder.md`는 시험 문제용으로 한국어로 다시 썼다.
