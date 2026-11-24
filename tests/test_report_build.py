@@ -10,6 +10,9 @@ import pytest
 SKILL = Path(__file__).resolve().parents[1] / "skills" / "report-html"
 EXAMPLE = json.loads((SKILL / "assets" / "example-report.json").read_text(encoding="utf-8"))
 
+CHART = {"type": "chart", "kind": "bar", "title": "점수", "labels": ["가", "나", "다"],
+         "series": [{"name": "1차", "values": [3, 12.5, 1284]}]}
+
 STUDY = {
     "kind": "study",
     "title": "스택과 큐",
@@ -89,6 +92,14 @@ def test_markup_in_content_is_escaped(tmp_path):
     (lambda d: d["chapters"][0].update(role=["scope"]), "chapters[0].role"),
     (lambda d: d["chapters"][1]["blocks"].append({"type": "callout", "tone": ["key"], "text": "a"}), "tone"),
     (lambda d: d["chapters"][1]["blocks"].append({"type": "table", "columns": ["a"], "rows": [[None]]}), "문자열이나 숫자"),
+    (lambda d: d["chapters"][1]["blocks"].append({**CHART, "series": [{"name": "a", "values": [1, "2", 3]}]}), "values[1]"),
+    (lambda d: d["chapters"][1]["blocks"].append({**CHART, "series": [{"name": "a", "values": [1, 2]}]}), "개수가 같은"),
+    (lambda d: d["chapters"][1]["blocks"].append({**CHART, "kind": "pie"}), "bar, line"),
+    (lambda d: d["chapters"][1]["blocks"].append({**CHART, "series": [{"name": "a", "values": [1, -2, 3]}]}), "0 이상"),
+    (lambda d: d["chapters"][1]["blocks"].append({**CHART, "series": [CHART["series"][0]] * 5}), "4개까지"),
+    (lambda d: d["chapters"][1]["blocks"].append({"type": "diagram", "kind": "flow", "steps": [{"label": "a"}]}), "2개에서 8개"),
+    (lambda d: d["chapters"][1]["blocks"].append({"type": "diagram", "kind": "tree", "root": {"children": []}}), "root.label"),
+    (lambda d: d["chapters"][1]["blocks"].append({"type": "diagram", "kind": "timeline", "items": [{"label": "a"}]}), "when"),
 ])
 def test_invalid_report_is_rejected_without_output(tmp_path, change, message):
     data = copy.deepcopy(STUDY)
@@ -118,4 +129,35 @@ def test_image_is_embedded(tmp_path):
     result, out = build(tmp_path, data)
     assert result.returncode == 0, result.stdout
     assert '<img src="data:image/svg+xml;base64,' in out.read_text(encoding="utf-8")
+    assert run("verify.py", out).returncode == 0
+
+
+def test_chart_keeps_every_value_and_scales_bars(tmp_path):
+    data = copy.deepcopy(STUDY)
+    data["chapters"][1]["blocks"] += [
+        {**CHART, "unit": "점", "highlight": "다"},
+        {**CHART, "kind": "line", "series": [{"name": "1차", "values": [3, 12.5, 1284]}, {"name": "2차", "values": [-5, 0, 40]}]},
+    ]
+    result, out = build(tmp_path, data)
+    page = out.read_text(encoding="utf-8")
+    assert result.returncode == 0, result.stdout
+    assert page.count("<td>1,284</td>") == 2 and "<td>12.5</td>" in page and "<td>-5</td>" in page
+    assert 'class="s1" style="--f:1.0000"' in page and page.count('class="mute"') == 2
+    assert page.count('<polyline class="line') == 2 and '<ul class="legend line">' in page
+    assert run("verify.py", out).returncode == 0
+
+
+def test_diagrams_render_every_node(tmp_path):
+    data = copy.deepcopy(STUDY)
+    data["chapters"][1]["blocks"] += [
+        {"type": "diagram", "kind": "flow", "steps": [{"label": "하나"}, {"label": "둘", "desc": "<b>설명</b>"}]},
+        {"type": "diagram", "kind": "tree", "root": {"label": "뿌리", "children": [{"label": "가지", "children": [{"label": "잎"}]}]}},
+        {"type": "diagram", "kind": "timeline", "items": [{"when": "3월", "label": "시작", "status": "done"}, {"when": "6월", "label": "끝"}]},
+    ]
+    result, out = build(tmp_path, data)
+    page = out.read_text(encoding="utf-8")
+    assert result.returncode == 0, result.stdout
+    for word in ("하나", "둘", "뿌리", "가지", "잎", "시작", "끝", "&lt;b&gt;설명&lt;/b&gt;"):
+        assert word in page
+    assert '<li class="done">' in page and '<ol class="flow row"' in page
     assert run("verify.py", out).returncode == 0

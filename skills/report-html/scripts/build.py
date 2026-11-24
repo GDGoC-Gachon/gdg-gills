@@ -7,6 +7,7 @@
 import base64
 import html
 import json
+import math
 import os
 import re
 import sys
@@ -40,6 +41,8 @@ KINDS = {
 SOURCES_REQUIRED = {"research", "study"}
 CALLOUT = {"key": "핵심", "warn": "주의", "note": "참고"}
 STATUS = {"done": "완료", "doing": "진행 중", "todo": "예정"}
+# 차트 계열 색은 템플릿의 --c1..--c4이고 이 순서로만 쓴다 (references/design-tokens.md)
+SERIES_LIMIT = ("c1", "c2", "c3", "c4")
 IMAGE_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif",
                ".webp": "image/webp", ".svg": "image/svg+xml"}
 IMAGE_LIMIT = 5 * 1024 * 1024
@@ -47,6 +50,27 @@ SOURCE_ID = re.compile(r"^[A-Za-z0-9_-]+$")
 # 굵게는 영문, 숫자에 붙은 **를 제외한다: 2**10 같은 연산자를 지우지 않기 위해서다
 INLINE = re.compile(r"(`[^`\n]+`|(?<![A-Za-z0-9])\*\*[^*\n]+\*\*(?![A-Za-z0-9])|\[\^[^\]\s]+\])")
 DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def fmt(value):
+    """1,284 또는 12.5처럼 쓴다. 소수는 둘째 자리까지."""
+    if float(value).is_integer():
+        return format(int(value), ",")
+    return format(round(float(value), 2), ",.2f").rstrip("0").rstrip(".")
+
+
+def nice_ticks(low, high, target=4):
+    """축 눈금을 1, 2, 2.5, 5의 배수로 잡는다. 값이 0에 가까우면 0에서 시작한다."""
+    if low >= 0 and low <= high * 0.6:
+        low = 0
+    if low == high:
+        low, high = low - 1, high + 1
+    raw = (high - low) / target
+    mag = 10 ** math.floor(math.log10(raw))
+    step = next(m * mag for m in (1, 2, 2.5, 5, 10) if raw <= m * mag)
+    start = math.floor(low / step)
+    end = math.ceil(high / step)
+    return [round(i * step, 10) for i in range(start, end + 1)]
 
 
 class Report:
@@ -235,6 +259,205 @@ class Report:
                 uri = "data:%s;base64,%s" % (mime, base64.b64encode(f.read()).decode("ascii"))
         cap = "<figcaption>%s</figcaption>" % self.inline(caption, where) if caption else ""
         return '<figure><img src="%s" alt="%s">%s</figure>' % (uri, html.escape(alt, quote=True), cap)
+
+    # ----- 차트와 다이어그램 -----
+    def number(self, value, where):
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or value != value or value in (float("inf"), float("-inf")):
+            self.err(where, "숫자여야 한다")
+            return 0
+        return value
+
+    def chart_data(self, block, where):
+        labels = [self.text(v, "%s.labels[%d]" % (where, i)) for i, v in enumerate(self.items(block, where, "labels"))]
+        series = []
+        raw = self.items(block, where, "series")
+        if len(raw) > len(SERIES_LIMIT):
+            self.err(where + ".series", "계열은 %d개까지다" % len(SERIES_LIMIT))
+            raw = raw[:len(SERIES_LIMIT)]
+        for i, item in enumerate(raw):
+            at = "%s.series[%d]" % (where, i)
+            if not isinstance(item, dict):
+                self.err(at, "name과 values를 가진 객체여야 한다")
+                continue
+            values = item.get("values")
+            if not isinstance(values, list) or len(values) != len(labels):
+                self.err(at + ".values", "labels(%d개)와 개수가 같은 배열이어야 한다" % len(labels))
+                values = [0] * len(labels)
+            values = [self.number(v, "%s.values[%d]" % (at, j)) for j, v in enumerate(values)]
+            name = self.text(item.get("name"), at + ".name", required=len(raw) > 1)
+            series.append((name, values))
+        if len({name for name, _ in series}) != len(series):
+            self.err(where + ".series", "계열 이름이 겹친다")
+        return labels, series
+
+    def chart_frame(self, block, where, labels, series, body):
+        """제목, 범례, 그림, 값 표를 한 틀로 묶는다. 값은 표로 전부 남긴다."""
+        title = self.text(block.get("title"), where + ".title")
+        unit = self.text(block.get("unit"), where + ".unit", required=False)
+        head = "<figcaption>%s%s</figcaption>" % (
+            self.inline(title, where), '<span class="unit">단위: %s</span>' % html.escape(unit) if unit else "")
+        legend = ""
+        if len(series) > 1:
+            legend = '<ul class="legend %s">%s</ul>' % (block.get("kind"), "".join(
+                '<li><i class="s%d"></i>%s</li>' % (k + 1, html.escape(name)) for k, (name, _) in enumerate(series)))
+        names = [name or title for name, _ in series]
+        rows = "".join("<tr><td>%s</td>%s</tr>" % (
+            html.escape(label), "".join("<td>%s</td>" % fmt(values[i]) for _, values in series))
+            for i, label in enumerate(labels))
+        table = ('<details class="data"><summary>표로 보기</summary><div class="scroll" tabindex="0"><table><thead><tr>'
+                 '<th scope="col">항목</th>%s</tr></thead><tbody>%s</tbody></table></div></details>') % (
+            "".join('<th scope="col">%s</th>' % html.escape(n) for n in names), rows)
+        return '<figure class="chart">%s%s%s%s</figure>' % (head, legend, body, table)
+
+    def block_chart(self, block, where):
+        kind = block.get("kind")
+        if not self.one_of(kind, ("bar", "line")):
+            self.err(where + ".kind", "bar, line 중 하나다")
+            return ""
+        labels, series = self.chart_data(block, where)
+        if len(labels) < 2:
+            self.err(where + ".labels", "항목이 2개 이상이어야 한다 (하나면 글로 쓴다)")
+        if not labels or not series:
+            return ""
+        unit = block.get("unit") if isinstance(block.get("unit"), str) else ""
+        draw = self.chart_bar if kind == "bar" else self.chart_line
+        return self.chart_frame(block, where, labels, series, draw(block, where, labels, series, unit))
+
+    def chart_bar(self, block, where, labels, series, unit):
+        if len(labels) > 20:
+            self.err(where + ".labels", "막대 차트의 항목은 20개까지다")
+        values = [v for _, vs in series for v in vs]
+        if min(values) < 0:
+            self.err(where, "막대 차트의 값은 0 이상이어야 한다")
+        top = max(values) or 1
+        highlight = block.get("highlight")
+        if highlight is not None and (len(series) > 1 or highlight not in labels):
+            self.err(where + ".highlight", "계열이 하나일 때 labels에 있는 항목 하나만 쓸 수 있다")
+            highlight = None
+        rows = []
+        for i, label in enumerate(labels):
+            bars = []
+            for k, (name, vs) in enumerate(series):
+                tone = "mute" if highlight is not None and label != highlight else "s%d" % (k + 1)
+                tip = "%s%s: %s%s" % (label, ", " + name if len(series) > 1 else "", fmt(vs[i]), unit)
+                bars.append('<span class="bar" title="%s"><i class="%s" style="--f:%.4f"></i><b>%s</b></span>' % (
+                    html.escape(tip, quote=True), tone, max(vs[i], 0) / top, fmt(vs[i])))
+            rows.append('<div class="bar-row"><span class="bar-label">%s</span><span class="bar-group">%s</span></div>' % (
+                html.escape(label), "".join(bars)))
+        return '<div class="bars">%s</div>' % "".join(rows)
+
+    def chart_line(self, block, where, labels, series, unit):
+        if len(labels) > 60:
+            self.err(where + ".labels", "선 차트의 항목은 60개까지다")
+        values = [v for _, vs in series for v in vs]
+        ticks = nice_ticks(min(values), max(values))
+        lo, hi = ticks[0], ticks[-1]
+        width, height, top, bottom = 720, 300, 14, 34
+        left = 14 + 7 * max(len(fmt(t)) for t in ticks)
+        right = 22 + 7 * max(len(fmt(vs[-1])) for _, vs in series)
+        plot_w, plot_h = width - left - right, height - top - bottom
+
+        def x(i):
+            return left + plot_w * i / max(len(labels) - 1, 1)
+
+        def y(v):
+            return top + plot_h * (1 - (v - lo) / (hi - lo))
+
+        out = ['<svg viewBox="0 0 %d %d" role="img" aria-label="%s">' % (
+            width, height, html.escape(self.text(block.get("title"), where + ".title", required=False), quote=True))]
+        for t in ticks:
+            out.append('<line class="grid" x1="%d" x2="%d" y1="%.1f" y2="%.1f"/>' % (left, width - right, y(t), y(t)))
+            out.append('<text class="tick" x="%d" y="%.1f" text-anchor="end">%s</text>' % (left - 8, y(t) + 4, fmt(t)))
+        step = -(-len(labels) // 8)
+        for i, label in enumerate(labels):
+            if i % step == 0:
+                anchor = "start" if i == 0 else ("end" if i == len(labels) - 1 else "middle")
+                out.append('<text class="tick" x="%.1f" y="%d" text-anchor="%s">%s</text>' % (
+                    x(i), height - 10, anchor, html.escape(label)))
+        ends = sorted(y(vs[-1]) for _, vs in series)
+        # 끝 라벨이 겹치면 떼어 놓지 않고 뺀다: 범례와 값 표가 대신한다
+        label_ends = all(b - a >= 15 for a, b in zip(ends, ends[1:]))
+        for k, (name, vs) in enumerate(series):
+            points = " ".join("%.1f,%.1f" % (x(i), y(v)) for i, v in enumerate(vs))
+            out.append('<polyline class="line s%d" points="%s"/>' % (k + 1, points))
+        for k, (name, vs) in enumerate(series):
+            for i, v in enumerate(vs):
+                tip = "%s%s: %s%s" % (labels[i], ", " + name if len(series) > 1 else "", fmt(v), unit)
+                out.append('<circle class="pt s%d%s" cx="%.1f" cy="%.1f" r="4"><title>%s</title></circle>' % (
+                    k + 1, " end" if i == len(vs) - 1 else "", x(i), y(v), html.escape(tip)))
+            if label_ends:
+                out.append('<text class="end-label" x="%.1f" y="%.1f">%s</text>' % (
+                    x(len(vs) - 1) + 10, y(vs[-1]) + 4, fmt(vs[-1])))
+        out.append("</svg>")
+        return '<div class="plot scroll" tabindex="0">%s</div>' % "".join(out)
+
+    def node(self, item, at):
+        if not isinstance(item, dict):
+            self.err(at, "label을 가진 객체여야 한다")
+            return "", ""
+        label = html.escape(self.text(item.get("label"), at + ".label"))
+        desc = self.text(item.get("desc"), at + ".desc", required=False)
+        return label, '<span>%s</span>' % self.inline(desc, at) if desc else ""
+
+    def block_diagram(self, block, where):
+        kind = block.get("kind")
+        if not self.one_of(kind, ("flow", "tree", "timeline")):
+            self.err(where + ".kind", "flow, tree, timeline 중 하나다")
+            return ""
+        title = self.text(block.get("title"), where + ".title", required=False)
+        head = "<figcaption>%s</figcaption>" % self.inline(title, where) if title else ""
+        body = getattr(self, "diagram_" + kind)(block, where)
+        return '<figure class="diagram">%s%s</figure>' % (head, body)
+
+    def diagram_flow(self, block, where):
+        steps = self.items(block, where, "steps")
+        if not 2 <= len(steps) <= 8:
+            self.err(where + ".steps", "단계는 2개에서 8개까지다")
+        rows = []
+        for i, item in enumerate(steps):
+            label, desc = self.node(item, "%s.steps[%d]" % (where, i))
+            rows.append('<li><span class="f-n">%d</span><span class="f-body"><b>%s</b>%s</span></li>' % (i + 1, label, desc))
+        # 다섯 단계까지는 가로로, 넘으면 세로로 놓는다
+        return '<ol class="flow%s" style="--n:%d">%s</ol>' % (" row" if len(steps) <= 5 else "", len(steps), "".join(rows))
+
+    def diagram_tree(self, block, where):
+        count = [0]
+
+        def walk(item, at, depth):
+            count[0] += 1
+            label, desc = self.node(item, at)
+            children = item.get("children") if isinstance(item, dict) else None
+            inner = ""
+            if children is not None:
+                if not isinstance(children, list):
+                    self.err(at + ".children", "배열이어야 한다")
+                elif depth >= 4:
+                    self.err(at + ".children", "계층은 4단계까지다")
+                elif children:
+                    inner = "<ul>%s</ul>" % "".join(
+                        walk(c, "%s.children[%d]" % (at, i), depth + 1) for i, c in enumerate(children))
+            return '<li><span class="t-node"><b>%s</b>%s</span>%s</li>' % (label, desc, inner)
+
+        body = walk(block.get("root"), where + ".root", 1)
+        if count[0] > 40:
+            self.err(where, "계층의 항목은 40개까지다")
+        return '<ul class="tree">%s</ul>' % body
+
+    def diagram_timeline(self, block, where):
+        rows = []
+        for i, item in enumerate(self.items(block, where)):
+            at = "%s.items[%d]" % (where, i)
+            label, desc = self.node(item, at)
+            when = self.text(item.get("when") if isinstance(item, dict) else None, at + ".when")
+            status = item.get("status") if isinstance(item, dict) else None
+            if status is not None and not self.one_of(status, STATUS):
+                self.err(at + ".status", "done, doing, todo 중 하나다")
+                status = None
+            mark = ' class="%s"' % status if status else ""
+            state = '<span class="sr">(%s)</span>' % STATUS[status] if status else ""
+            rows.append('<li%s><span class="tl-when">%s</span><span class="tl-body"><b>%s</b>%s%s</span></li>' % (
+                mark, html.escape(when), label, state, desc))
+        return '<ol class="timeline">%s</ol>' % "".join(rows)
 
     # ----- 문서 -----
     def sources(self):
