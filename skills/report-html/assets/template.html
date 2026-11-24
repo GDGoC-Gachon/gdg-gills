@@ -181,6 +181,7 @@ body.blanked .blank{display:block}
   .chapter h1{font-size:2em}
   .chapter h2{font-size:1.65em}
   .terms div{grid-template-columns:1fr}
+  .chapter h3,.chapter .sources li{scroll-margin-top:64px}
   body.present{--scale:1.12}
   body.present main{padding:28px 20px 110px}
 }
@@ -188,13 +189,16 @@ body.blanked .blank{display:block}
 
 /* ---------- 인쇄 ---------- */
 @media print{
-  :root{--bg:#fff;--panel:#fff;--ink:#000;--ink-2:#333;--ink-3:#555;--line:#ccc;--line-2:#999;--accent:#4285F4;--accent-text:#000;--accent-soft:#C3ECF6;--note-soft:#f0f0f0;--warn:#F9AB00;--warn-soft:#FFE7A5;--ok-soft:#CCF6C5;--doing-soft:#C3ECF6;--scale:1}
+  /* 다크 테마 선택자와 명시도를 맞춰야 인쇄에서 밝은 값이 이긴다 */
+  :root,:root[data-theme="dark"],:root:not([data-theme="light"]){--bg:#fff;--panel:#fff;--ink:#000;--ink-2:#333;--ink-3:#555;--line:#ccc;--line-2:#999;--accent:#4285F4;--accent-text:#000;--accent-ink:#000;--accent-soft:#C3ECF6;--note-soft:#f0f0f0;--warn:#F9AB00;--warn-soft:#FFE7A5;--ok:#34A853;--ok-soft:#CCF6C5;--doing:#4285F4;--doing-soft:#C3ECF6;--scale:1}
+  body.present{--scale:1}
+  body.present main{padding:0}
   html,body{background:#fff}
   body{font-size:11pt;line-height:1.6}
   .shell{display:block}
   .side,.menu,.scrim,.pager,.present-bar,.blank,.skip{display:none !important}
   main{padding:0}
-  .js .chapter:not(.active),.chapter{display:block;max-width:none}
+  .js .chapter:not(.active),.chapter,body.present .chapter{display:block;max-width:none}
   .chapter + .chapter{break-before:page}
   .chapter h3{break-after:avoid}
   pre{background:#f2f2f2;color:#000;white-space:pre-wrap;border:1px solid #ccc}
@@ -283,7 +287,7 @@ body.blanked .blank{display:block}
 
   // 해시가 가리키는 요소가 든 챕터를 켠 뒤 그 요소로 간다
   function go(hash, focus) {
-    var id = decodeURIComponent(String(hash).replace(/^#/, ''));
+    var id = String(hash).replace(/^#/, '');
     var el = id ? $(id) : null;
     var ch = el && el.closest('.chapter');
     if (!ch) return false;
@@ -319,13 +323,17 @@ body.blanked .blank{display:block}
     body.classList.toggle('present', on);
     body.classList.remove('blanked');
     closeMenu();
-    // file:// 에서는 전체 화면 요청이 거부될 수 있어 CSS 레이아웃만으로도 동작하게 둔다
+    // 전체 화면 요청이 거부돼도 CSS 레이아웃만으로 발표 모드가 동작한다
     try {
-      if (on && root.requestFullscreen && location.protocol !== 'file:') root.requestFullscreen().catch(function () {});
+      if (on && root.requestFullscreen) root.requestFullscreen().catch(function () {});
       else if (!on && document.fullscreenElement) document.exitFullscreen().catch(function () {});
     } catch (err) {}
     show(cur, { keepHash: true });
   }
+  // 브라우저가 Esc로 전체 화면을 끝내면 keydown이 오지 않는다
+  document.addEventListener('fullscreenchange', function () {
+    if (!document.fullscreenElement && body.classList.contains('present')) setPresent(false);
+  });
   $('btn-present').onclick = function () { setPresent(true); };
   $('p-exit').onclick = function () { setPresent(false); };
   $('blank').onclick = function () { body.classList.remove('blanked'); };

@@ -44,7 +44,8 @@ IMAGE_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
                ".webp": "image/webp", ".svg": "image/svg+xml"}
 IMAGE_LIMIT = 5 * 1024 * 1024
 SOURCE_ID = re.compile(r"^[A-Za-z0-9_-]+$")
-INLINE = re.compile(r"(`[^`\n]+`|\*\*[^*\n]+\*\*|\[\^[A-Za-z0-9_-]+\])")
+# 굵게는 영문, 숫자에 붙은 **를 제외한다: 2**10 같은 연산자를 지우지 않기 위해서다
+INLINE = re.compile(r"(`[^`\n]+`|(?<![A-Za-z0-9])\*\*[^*\n]+\*\*(?![A-Za-z0-9])|\[\^[^\]\s]+\])")
 DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
@@ -65,6 +66,10 @@ class Report:
         if required or value not in (None, ""):
             self.err(where, "비어 있지 않은 문자열이어야 한다")
         return ""
+
+    @staticmethod
+    def one_of(value, options):
+        return isinstance(value, str) and value in options
 
     def inline(self, value, where):
         out = []
@@ -124,7 +129,7 @@ class Report:
 
     def block_callout(self, block, where):
         tone = block.get("tone", "key")
-        if tone not in CALLOUT:
+        if not self.one_of(tone, CALLOUT):
             self.err(where, "tone은 key, warn, note 중 하나다")
             tone = "key"
         label = self.text(block.get("title"), where + ".title", required=False) or CALLOUT[tone]
@@ -134,7 +139,7 @@ class Report:
     def block_quote(self, block, where):
         body = self.paragraphs(self.text(block.get("text"), where), where)
         if block.get("source") is not None:
-            body += "<p>%s</p>" % self.inline("[^%s]" % block["source"], where)
+            body += "<p>%s</p>" % self.inline("[^%s]" % (block["source"],), where)
         return "<blockquote>%s</blockquote>" % body
 
     def block_code(self, block, where):
@@ -156,7 +161,13 @@ class Report:
             if not isinstance(row, list) or len(row) != len(columns):
                 self.err("%s.rows[%d]" % (where, i), "칸 수가 columns(%d칸)와 같아야 한다" % len(columns))
                 continue
-            body.append("<tr>%s</tr>" % "".join("<td>%s</td>" % self.inline(str(cell), where) for cell in row))
+            cells = []
+            for cell in row:
+                if isinstance(cell, bool) or not isinstance(cell, (str, int, float)):
+                    self.err("%s.rows[%d]" % (where, i), "칸은 문자열이나 숫자여야 한다 (빈 칸은 \"\")")
+                    cell = ""
+                cells.append("<td>%s</td>" % self.inline(str(cell), where))
+            body.append("<tr>%s</tr>" % "".join(cells))
         caption = self.text(block.get("caption"), where + ".caption", required=False)
         cap = "<caption>%s</caption>" % self.inline(caption, where) if caption else ""
         return ('<div class="table"><div class="scroll" tabindex="0"><table>%s<thead><tr>%s</tr></thead>'
@@ -194,7 +205,7 @@ class Report:
                 self.err(at, "task, owner, due, status를 가진 객체여야 한다")
                 continue
             status = item.get("status", "todo")
-            if status not in STATUS:
+            if not self.one_of(status, STATUS):
                 self.err(at + ".status", "done, doing, todo 중 하나다")
                 status = "todo"
             rows.append('<tr><td>%s</td><td>%s</td><td>%s</td><td><span class="status %s">%s</span></td></tr>' % (
@@ -276,7 +287,7 @@ class Report:
         for i, ch in enumerate(chapters):
             role = ch.get("role") if isinstance(ch, dict) else None
             at = "chapters[%d]" % i
-            if role not in index:
+            if not self.one_of(role, index):
                 self.err(at + ".role", "%s 중 하나여야 한다" % ", ".join(r for r, _, _, _ in order))
                 continue
             if index[role] < last:
@@ -295,7 +306,7 @@ class Report:
             self.err("report", "최상위는 객체여야 한다")
             return {}
         kind = d.get("kind")
-        if kind not in KINDS:
+        if not self.one_of(kind, KINDS):
             self.err("kind", "%s 중 하나여야 한다" % ", ".join(sorted(KINDS)))
             return {}
         kind_label, order = KINDS[kind]
@@ -341,7 +352,7 @@ class Report:
             if not isinstance(ch, dict):
                 self.err(at, "객체여야 한다")
                 continue
-            role_label = labels.get(ch.get("role"), "")
+            role_label = labels[ch["role"]] if self.one_of(ch.get("role"), labels) else ""
             name = self.text(ch.get("title"), at + ".title", required=False) or role_label
             cid = "ch-%d" % (i + 2)
             anchors = []

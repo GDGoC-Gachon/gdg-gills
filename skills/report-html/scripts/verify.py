@@ -54,7 +54,9 @@ def main():
     # 출처의 <a href>는 눌러야 열리므로 허용하고, 페이지가 스스로 불러오는 것만 센다
     external = re.findall(r'<(?:script|img|iframe|video|audio|source|embed)\b[^>]*\ssrc="(?!data:)[^"]*"', h)
     external += re.findall(r"<link\b[^>]*>", h)
-    external += re.findall(r"@import[^;]*;|url\(\s*['\"]?(?!data:)[a-z]+:[^)]*\)", h)
+    # 본문에 적힌 CSS 예시를 잡지 않도록 <style> 안에서만 본다
+    for css in re.findall(r"<style\b[^>]*>(.*?)</style>", h, re.S):
+        external += re.findall(r"@import[^;]*;|url\(\s*['\"]?(?!data:)[a-z]+:[^)]*\)", css)
     if external:
         errs.append("외부 리소스를 불러온다(오프라인에서 깨진다): %s" % external[:3])
     if re.search(r'<img src=""', h):

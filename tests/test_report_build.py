@@ -85,6 +85,10 @@ def test_markup_in_content_is_escaped(tmp_path):
     (lambda d: d["chapters"][1]["blocks"].append({"type": "table", "columns": ["a", "b"], "rows": [["1"]]}), "칸 수"),
     (lambda d: d["chapters"][1]["blocks"].append({"type": "image", "src": "none.png", "alt": "그림"}), "이미지 파일이 없다"),
     (lambda d: d.update(kind="memo"), "kind"),
+    (lambda d: d["chapters"][0]["blocks"].append({"type": "text", "text": "[^kim.2024]"}), "[^kim.2024]"),
+    (lambda d: d["chapters"][0].update(role=["scope"]), "chapters[0].role"),
+    (lambda d: d["chapters"][1]["blocks"].append({"type": "callout", "tone": ["key"], "text": "a"}), "tone"),
+    (lambda d: d["chapters"][1]["blocks"].append({"type": "table", "columns": ["a"], "rows": [[None]]}), "문자열이나 숫자"),
 ])
 def test_invalid_report_is_rejected_without_output(tmp_path, change, message):
     data = copy.deepcopy(STUDY)
@@ -93,6 +97,18 @@ def test_invalid_report_is_rejected_without_output(tmp_path, change, message):
     assert result.returncode == 1
     assert message in result.stdout
     assert not out.exists()
+
+
+def test_operators_and_css_in_text_survive(tmp_path):
+    data = copy.deepcopy(STUDY)
+    data["chapters"][1]["blocks"] += [
+        {"type": "text", "text": "2**10 = 1024, 3**2 = 9 그리고 **굵게**는 된다"},
+        {"type": "code", "text": '@import url("a.css");\nbackground:url(https://example.com/a.png)'},
+    ]
+    result, out = build(tmp_path, data)
+    page = out.read_text(encoding="utf-8")
+    assert "2**10 = 1024, 3**2 = 9" in page and "<strong>굵게</strong>는" in page
+    assert run("verify.py", out).returncode == 0
 
 
 def test_image_is_embedded(tmp_path):
