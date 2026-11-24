@@ -214,6 +214,15 @@ td{border-bottom:1px solid var(--line)}
 .timeline li:not(:last-child) .tl-body::after{content:"";position:absolute;left:20px;top:.5em;bottom:-.5em;width:1px;background:var(--line)}
 .timeline .done .tl-body::before{background:var(--ok);border-color:var(--ok)}
 .timeline .doing .tl-body::before{background:var(--accent);border-color:var(--accent)}
+.flowchart svg{display:block;width:calc(var(--w) * var(--scale));max-width:none;height:auto;font-family:var(--font)}
+.flowchart .node{fill:var(--bg);stroke:var(--line-2);stroke-width:1}
+.flowchart .node.start,.flowchart .node.end{fill:var(--soft);stroke:none}
+.flowchart .node.decision{stroke:var(--accent);stroke-width:1.5}
+.flowchart .node-label{fill:var(--ink);font-size:14px}
+.flowchart .edge{fill:none;stroke:var(--ink-3);stroke-width:1;stroke-linejoin:round}
+.flowchart .arrow{fill:var(--ink-3)}
+.flowchart .edge-label{fill:var(--ink-2);font-size:12px;stroke:var(--bg);stroke-width:4;paint-order:stroke}
+.data ol{margin:0;padding-left:1.4em;color:var(--ink-2)}
 
 .pager{max-width:720px;margin:80px auto 0;padding-top:18px;border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:24px}
 .pager button{display:flex;flex-direction:column;gap:2px;max-width:46%;padding:4px 0;text-align:left}
@@ -274,6 +283,7 @@ body.blanked .blank{display:block}
   .scroll{overflow:visible}
   tr,figure,.callout,.check,.sources li,.flow li,.tl-body{break-inside:avoid}
   .plot svg{min-width:0}
+  .flowchart svg{width:auto;max-width:100%}
 }
 </style>
 </head>

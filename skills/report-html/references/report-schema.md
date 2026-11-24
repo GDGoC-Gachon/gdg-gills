@@ -108,12 +108,31 @@
 
 | kind | 쓰는 때 | 필드 | 제한 |
 |---|---|---|---|
-| `flow` | 순서가 있는 절차 | `steps`: `{label, desc}` | 2~8단계. 5단계까지는 가로로 놓인다 |
+| `flow` | 갈림길 없이 순서대로 가는 절차 | `steps`: `{label, desc}` | 2~8단계. 5단계까지는 가로로 놓인다 |
+| `flowchart` | 판단에 따라 갈리거나 되돌아가는 순서도 | `nodes`: `{id, label, shape}`, `edges`: `{from, to, label}` | 노드 2~24개 |
 | `tree` | 포함 관계, 분류, 구성 | `root`: `{label, desc, children}` | 4단계, 40항목까지 |
 | `timeline` | 날짜가 있는 일정 | `items`: `{when, label, desc, status}` | `status`는 `done`, `doing`, `todo` (선택) |
 
 - `desc`는 모두 선택이고 한 줄로 짧게 쓴다.
-- 갈림길이 있는 순서도나 자유로운 배치는 지원하지 않는다. 그런 그림은 따로 그려 `image`로 넣는다.
+
+순서도(`flowchart`)는 노드와 화살표만 적으면 빌드가 위에서 아래로 배치한다. 위치는 정할 수 없다.
+
+```json
+{"type": "diagram", "kind": "flowchart", "title": "로그인",
+ "nodes": [{"id": "s", "label": "시작", "shape": "start"},
+           {"id": "q", "label": "비밀번호가 맞나?", "shape": "decision"},
+           {"id": "ok", "label": "첫 화면으로 간다", "shape": "end"},
+           {"id": "retry", "label": "다시 입력한다"}],
+ "edges": [{"from": "s", "to": "q"}, {"from": "q", "to": "ok", "label": "예"},
+           {"from": "q", "to": "retry", "label": "아니오"}, {"from": "retry", "to": "q"}]}
+```
+
+- `shape`: `start`, `end`(둥근 끝), `step`(네모, 기본값), `decision`(마름모).
+- `decision`에서 나가는 화살표는 2개 이상이고 각각 `label`(예, 아니오 같은 12자 이내)이 필수다.
+- 노드 `label`은 40자까지이고 길면 자동으로 줄이 바뀐다. 짧게 쓴다.
+- 앞 단계로 되돌아가는 화살표는 오른쪽 바깥으로 돌아간다. 되돌아가는 화살표가 많으면 읽기 어려우니 순서도를 나눈다.
+- 가장 긴 경로가 가운데 줄기로 곧게 놓인다. 노드가 많아 폭이 넓어지면 좁은 화면에서는 옆으로 밀어서 본다.
+- 여러 대상이 서로 주고받는 구성도처럼 순서가 없는 그림은 지원하지 않는다. 따로 그려 `image`로 넣는다.
 
 ## 글 안에서 쓰는 표기
 
