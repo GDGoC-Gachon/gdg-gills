@@ -8,7 +8,7 @@
 # gdg-gills
 
 GDGoC Gachon의 스킬을 프로젝트 단위로 Claude Code와 Codex에 설치합니다.
-강의 자료를 오프라인 문제은행 HTML로 만들어 시험을 대비할 수 있습니다.
+학습 자료를 오프라인 문제은행 HTML로 만들어 시험을 대비할 수 있습니다.
 
 [![test](https://github.com/GDGoC-Gachon/gdg-gills/actions/workflows/test.yml/badge.svg)](https://github.com/GDGoC-Gachon/gdg-gills/actions/workflows/test.yml)
 [![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-3776AB?logo=python&logoColor=white)](pyproject.toml)
@@ -72,11 +72,11 @@ uvx --from git+https://github.com/GDGoC-Gachon/gdg-gills gills init
 
 ### [`exam-quizbank-html`](skills/exam-quizbank-html/SKILL.md)
 
-강의 자료와 시험 공지를 첨부하고 다음처럼 요청합니다. 객관식, 빈칸, 단답형, OX 문항을 만들고 출처와 해설을 붙입니다. 결과물은 인터넷 없이 열 수 있는 HTML 파일 하나입니다.
+학습 자료와 시험 공지를 첨부하고 다음처럼 요청합니다. 객관식, 빈칸, 단답형, OX 문항을 만들고 출처와 해설을 붙입니다. 결과물은 인터넷 없이 열 수 있는 HTML 파일 하나입니다.
 
-> 첨부한 강의 자료와 시험 공지를 바탕으로 중간고사 대비 문제은행을 만들어줘. 공지에서 강조한 주제를 더 많이 출제하고, 문항마다 자료의 출처와 해설을 붙여줘.
+> 첨부한 학습 자료와 시험 공지를 바탕으로 중간고사 대비 문제은행을 만들어줘. 공지에서 강조한 주제를 더 많이 출제하고, 문항마다 자료의 출처와 해설을 붙여줘.
 
-스킬이 제공하는 로컬 주소에서 풀면 채점이 끝날 때마다 학습 작업 폴더의 `.study/`에 자동 저장됩니다. HTML 파일을 직접 열어 풀었다면 **풀이 이력 JSON 저장**으로 기록을 옮길 수 있습니다. 이후 같은 작업 폴더에서 스킬을 호출하면 이력을 읽어 반복 오답을 새 문항과 해설에 반영합니다.
+스킬이 제공하는 로컬 주소에서 풀면 채점이 끝날 때마다 과목 폴더의 `.study/`에 자동 저장됩니다. HTML 파일을 직접 열어 풀었다면 **풀이 이력 JSON 저장**으로 기록을 옮길 수 있습니다. 이후 같은 과목 폴더에서 스킬을 호출하면 이력을 읽어 반복 오답을 새 문항과 해설에 반영합니다.
 
 ### [`mastery-loop`](skills/mastery-loop/SKILL.md)
 
