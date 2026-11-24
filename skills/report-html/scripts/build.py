@@ -7,6 +7,7 @@
 import base64
 import html
 import json
+import math
 import os
 import re
 import sys
@@ -40,6 +41,8 @@ KINDS = {
 SOURCES_REQUIRED = {"research", "study"}
 CALLOUT = {"key": "핵심", "warn": "주의", "note": "참고"}
 STATUS = {"done": "완료", "doing": "진행 중", "todo": "예정"}
+# 차트 계열 색은 템플릿의 --c1..--c4이고 이 순서로만 쓴다 (references/design-tokens.md)
+SERIES_LIMIT = ("c1", "c2", "c3", "c4")
 IMAGE_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif",
                ".webp": "image/webp", ".svg": "image/svg+xml"}
 IMAGE_LIMIT = 5 * 1024 * 1024
@@ -49,6 +52,161 @@ INLINE = re.compile(r"(`[^`\n]+`|(?<![A-Za-z0-9])\*\*[^*\n]+\*\*(?![A-Za-z0-9])|
 DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
+def fmt(value):
+    """1,284 또는 12.5처럼 쓴다. 소수는 여섯째 자리까지 (number()가 그보다 작은 값을 막는다)."""
+    if float(value).is_integer():
+        return format(int(value), ",")
+    return format(float(value), ",.6f").rstrip("0").rstrip(".")
+
+
+def nice_ticks(low, high, target=4):
+    """축 눈금을 1, 2, 2.5, 5의 배수로 잡는다. 값이 0에 가까우면 0에서 시작한다."""
+    if low >= 0 and low <= high * 0.6:
+        low = 0
+    if low == high:
+        low, high = low - 1, high + 1
+    raw = (high - low) / target
+    mag = 10 ** math.floor(math.log10(raw))
+    step = next(m * mag for m in (1, 2, 2.5, 5, 10) if raw <= m * mag)
+    start = math.floor(low / step)
+    end = math.ceil(high / step)
+    return [round(i * step, 10) for i in range(start, end + 1)]
+
+
+def text_width(text, size):
+    """글꼴을 잴 수 없어 어림한다: 한글과 한자는 글자 크기만큼, 나머지는 그 절반 남짓."""
+    return sum(size if ord(c) > 0x2E7F else size * 0.56 for c in text)
+
+
+def wrap(label, limit, size):
+    lines, cur = [], ""
+    for word in label.split():
+        trial = (cur + " " + word).strip()
+        if cur and text_width(trial, size) > limit:
+            lines.append(cur)
+            cur = word
+        else:
+            cur = trial
+    lines.append(cur)
+    out = []
+    for line in lines:
+        while text_width(line, size) > limit and len(line) > 1:
+            cut = len(line) - 1
+            while cut > 1 and text_width(line[:cut], size) > limit:
+                cut -= 1
+            out.append(line[:cut])
+            line = line[cut:]
+        out.append(line)
+    return out
+
+
+def flow_layout(nodes, edges):
+    """위에서 아래로 층을 나눠 놓는다. nodes: {id: (w, h)}, edges: [(from, to)].
+    돌아오는 화살표(순환)는 층을 정할 때 빼고 오른쪽 바깥으로 돌려 그린다.
+    반환: 좌표 {id: (cx, cy)}, 앞으로 가는 화살표의 경유점 {edge index: [(x, y)...]}, 돌아오는 화살표 index 목록."""
+    gap_x, gap_y = 36, 60
+    out = {n: [] for n in nodes}
+    for i, (u, v) in enumerate(edges):
+        out[u].append((i, v))
+    state, back, order = {}, set(), []
+
+    def visit(u):
+        state[u] = 1
+        order.append(u)
+        for i, v in out[u]:
+            if state.get(v) == 1:
+                back.add(i)
+            elif v not in state:
+                visit(v)
+        state[u] = 2
+
+    for n in nodes:
+        if n not in state:
+            visit(n)
+    forward = [(i, u, v) for i, (u, v) in enumerate(edges) if i not in back]
+    rank = {n: 0 for n in nodes}
+    for _ in nodes:  # 가장 긴 경로: 노드 수만큼 돌면 수렴한다
+        for _, u, v in forward:
+            rank[v] = max(rank[v], rank[u] + 1)
+    layers = [[] for _ in range(max(rank.values()) + 1)]
+    for n in order:
+        layers[rank[n]].append(n)
+    size = dict(nodes)
+    up, down, chains = {n: [] for n in nodes}, {n: [] for n in nodes}, {}
+    for i, u, v in forward:
+        chain, prev = [u], u
+        for r in range(rank[u] + 1, rank[v]):  # 층을 건너뛰는 화살표가 노드를 지나지 않게 빈 자리를 잡는다
+            dummy = ("via", i, r)
+            size[dummy] = (0, 0)
+            up[dummy], down[dummy] = [], []
+            layers[r].append(dummy)
+            down[prev].append(dummy)
+            up[dummy].append(prev)
+            chain.append(dummy)
+            prev = dummy
+        down[prev].append(v)
+        up[v].append(prev)
+        chain.append(v)
+        chains[i] = chain
+
+    def position(layer):
+        return {n: k for k, n in enumerate(layer)}
+
+    for sweep in range(6):  # 이웃 층의 평균 위치로 정렬해 교차를 줄인다
+        seq = range(1, len(layers)) if sweep % 2 == 0 else range(len(layers) - 2, -1, -1)
+        for r in seq:
+            ref_layer = layers[r - 1] if sweep % 2 == 0 else layers[r + 1]
+            ref, here = position(ref_layer), position(layers[r])
+            link = up if sweep % 2 == 0 else down
+
+            def key(n):
+                near = [ref[m] for m in link[n] if m in ref]
+                return (sum(near) / len(near) if near else here[n], here[n])
+
+            layers[r].sort(key=key)
+
+    # 가장 긴 경로를 줄기로 삼아 수직으로 세우고, 나머지는 줄기를 피해 옆에 놓는다
+    depth = {}
+    for layer in reversed(layers):
+        for n in layer:
+            depth[n] = 1 + max([depth[m] for m in down[n]] or [0])
+    primary = {n: max(down[n], key=lambda m: depth[m]) for n in size if down[n]}
+
+    def sep(a, b):
+        return (size[a][0] + size[b][0]) / 2 + gap_x
+
+    x = {}
+    for r, layer in enumerate(layers):
+        want, anchored = {}, {}
+        for k, n in enumerate(layer):
+            stems = [x[m] for m in up[n] if primary.get(m) == n]
+            parents = [x[m] for m in up[n]]
+            anchored[n] = bool(stems)
+            want[n] = sum(stems) / len(stems) if stems else (sum(parents) / len(parents) if parents else k * 220.0)
+        for k, n in enumerate(layer):
+            low = x[layer[k - 1]] + sep(layer[k - 1], n) if k else float("-inf")
+            if anchored[n]:
+                x[n] = max(want[n], low)
+                continue
+            high, reach = float("inf"), 0.0
+            for q in range(k + 1, len(layer)):  # 오른쪽 줄기 노드가 제자리에 설 수 있게 자리를 남긴다
+                reach += sep(layer[q - 1], layer[q])
+                if anchored[layer[q]]:
+                    high = want[layer[q]] - reach
+                    break
+            x[n] = max(low, min(want[n], high))
+    y, half, top = {}, {}, 0
+    for layer in layers:
+        height = max(size[n][1] for n in layer)
+        for n in layer:
+            y[n], half[n] = top + height / 2, height / 2
+        top += height + gap_y
+    left = min(x[n] - size[n][0] / 2 for n in x)
+    pos = {n: (x[n] - left, y[n]) for n in x}
+    routes = {i: [(pos[n][0], pos[n][1], half[n]) for n in chain] for i, chain in chains.items()}
+    return pos, routes, sorted(back)
+
+
 class Report:
     def __init__(self, data, base_dir):
         self.data = data
@@ -56,6 +214,7 @@ class Report:
         self.errors = []
         self.source_no = {}
         self.cited = set()
+        self.figures = 0
 
     def err(self, where, message):
         self.errors.append("%s: %s" % (where, message))
@@ -235,6 +394,349 @@ class Report:
                 uri = "data:%s;base64,%s" % (mime, base64.b64encode(f.read()).decode("ascii"))
         cap = "<figcaption>%s</figcaption>" % self.inline(caption, where) if caption else ""
         return '<figure><img src="%s" alt="%s">%s</figure>' % (uri, html.escape(alt, quote=True), cap)
+
+    # ----- 차트와 다이어그램 -----
+    def number(self, value, where):
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or value != value:
+            self.err(where, "숫자여야 한다")
+            return 0
+        if abs(value) > 1e15 or 0 < abs(value) < 1e-6:
+            self.err(where, "0이거나, 크기가 0.000001 이상 1,000조 이하여야 한다")
+            return 0
+        return value
+
+    def chart_data(self, block, where):
+        labels = [self.text(v, "%s.labels[%d]" % (where, i)) for i, v in enumerate(self.items(block, where, "labels"))]
+        if len(set(labels)) != len(labels):
+            self.err(where + ".labels", "항목 이름이 겹친다")
+        series = []
+        raw = self.items(block, where, "series")
+        if len(raw) > len(SERIES_LIMIT):
+            self.err(where + ".series", "계열은 %d개까지다" % len(SERIES_LIMIT))
+            raw = raw[:len(SERIES_LIMIT)]
+        for i, item in enumerate(raw):
+            at = "%s.series[%d]" % (where, i)
+            if not isinstance(item, dict):
+                self.err(at, "name과 values를 가진 객체여야 한다")
+                continue
+            values = item.get("values")
+            if not isinstance(values, list) or len(values) != len(labels):
+                self.err(at + ".values", "labels(%d개)와 개수가 같은 배열이어야 한다" % len(labels))
+                values = [0] * len(labels)
+            values = [self.number(v, "%s.values[%d]" % (at, j)) for j, v in enumerate(values)]
+            name = self.text(item.get("name"), at + ".name", required=len(raw) > 1)
+            series.append((name, values))
+        names = [name for name, _ in series if name]
+        if len(set(names)) != len(names):
+            self.err(where + ".series", "계열 이름이 겹친다")
+        return labels, series
+
+    def chart_frame(self, block, title, unit, labels, series, body):
+        """제목, 범례, 그림, 값 표를 한 틀로 묶는다. 값은 표로 전부 남긴다."""
+        head = "<figcaption>%s%s</figcaption>" % (
+            html.escape(title), '<span class="unit">단위: %s</span>' % html.escape(unit) if unit else "")
+        legend = ""
+        if len(series) > 1:
+            legend = '<ul class="legend %s">%s</ul>' % (block.get("kind"), "".join(
+                '<li><i class="s%d"></i>%s</li>' % (k + 1, html.escape(name)) for k, (name, _) in enumerate(series)))
+        names = [name or title for name, _ in series]
+        rows = "".join("<tr><td>%s</td>%s</tr>" % (
+            html.escape(label), "".join("<td>%s</td>" % fmt(values[i]) for _, values in series))
+            for i, label in enumerate(labels))
+        table = ('<details class="data"><summary>표로 보기</summary><div class="scroll" tabindex="0"><table><thead><tr>'
+                 '<th scope="col">항목</th>%s</tr></thead><tbody>%s</tbody></table></div></details>') % (
+            "".join('<th scope="col">%s</th>' % html.escape(n) for n in names), rows)
+        return '<figure class="chart">%s%s%s%s</figure>' % (head, legend, body, table)
+
+    def block_chart(self, block, where):
+        kind = block.get("kind")
+        if not self.one_of(kind, ("bar", "line")):
+            self.err(where + ".kind", "bar, line 중 하나다")
+            return ""
+        labels, series = self.chart_data(block, where)
+        if len(labels) < 2:
+            self.err(where + ".labels", "항목이 2개 이상이어야 한다 (하나면 글로 쓴다)")
+        if not labels or not series:
+            return ""
+        title = self.text(block.get("title"), where + ".title")
+        unit = self.text(block.get("unit"), where + ".unit", required=False)
+        draw = self.chart_bar if kind == "bar" else self.chart_line
+        return self.chart_frame(block, title, unit, labels, series, draw(block, where, title, unit, labels, series))
+
+    def chart_bar(self, block, where, title, unit, labels, series):
+        if len(labels) > 20:
+            self.err(where + ".labels", "막대 차트의 항목은 20개까지다")
+        values = [v for _, vs in series for v in vs]
+        if min(values) < 0:
+            self.err(where, "막대 차트의 값은 0 이상이어야 한다")
+        top = max(values) or 1
+        highlight = block.get("highlight")
+        if isinstance(highlight, str):
+            highlight = highlight.strip()
+        if highlight is not None and (len(series) > 1 or highlight not in labels):
+            self.err(where + ".highlight", "계열이 하나일 때 labels에 있는 항목 하나만 쓸 수 있다")
+            highlight = None
+        rows = []
+        for i, label in enumerate(labels):
+            bars = []
+            for k, (name, vs) in enumerate(series):
+                tone = "mute" if highlight is not None and label != highlight else "s%d" % (k + 1)
+                tip = "%s%s: %s%s" % (label, ", " + name if len(series) > 1 else "", fmt(vs[i]), unit)
+                bars.append('<span class="bar" title="%s"><i class="%s" style="--f:%.4f"></i><b>%s</b></span>' % (
+                    html.escape(tip, quote=True), tone, max(vs[i], 0) / top, fmt(vs[i])))
+            rows.append('<div class="bar-row"><span class="bar-label">%s</span><span class="bar-group">%s</span></div>' % (
+                html.escape(label), "".join(bars)))
+        # 값 라벨이 들어갈 폭을 가장 긴 값에 맞춰 비워 둔다
+        pad = 1.2 + 0.62 * max(len(fmt(v)) for v in values)
+        return '<div class="bars" style="--pad:%.1fem">%s</div>' % (pad, "".join(rows))
+
+    def chart_line(self, block, where, title, unit, labels, series):
+        if len(labels) > 60:
+            self.err(where + ".labels", "선 차트의 항목은 60개까지다")
+        values = [v for _, vs in series for v in vs]
+        ticks = nice_ticks(min(values), max(values))
+        lo, hi = ticks[0], ticks[-1]
+        width, height, top, bottom = 720, 300, 14, 34
+        left = 14 + 7 * max(len(fmt(t)) for t in ticks)
+        right = 22 + 7 * max(len(fmt(vs[-1])) for _, vs in series)
+        plot_w, plot_h = width - left - right, height - top - bottom
+
+        def x(i):
+            return left + plot_w * i / max(len(labels) - 1, 1)
+
+        def y(v):
+            return top + plot_h * (1 - (v - lo) / (hi - lo))
+
+        out = ['<svg viewBox="0 0 %d %d" role="img" aria-label="%s">' % (width, height, html.escape(title, quote=True))]
+        for t in ticks:
+            out.append('<line class="grid" x1="%d" x2="%d" y1="%.1f" y2="%.1f"/>' % (left, width - right, y(t), y(t)))
+            out.append('<text class="tick" x="%d" y="%.1f" text-anchor="end">%s</text>' % (left - 8, y(t) + 4, fmt(t)))
+        # 글자 폭을 어림해 라벨이 겹치지 않을 간격으로 건너뛰고, 가장자리에서는 안쪽으로 붙인다
+        widths = [sum(12 if ord(c) > 0x2E7F else 7 for c in label) for label in labels]
+        step = max(1, math.ceil(len(labels) * (max(widths) + 14) / plot_w))
+        for i, label in enumerate(labels):
+            if i % step == 0:
+                half = widths[i] / 2
+                anchor = "start" if x(i) - half < 0 else ("end" if x(i) + half > width else "middle")
+                out.append('<text class="tick" x="%.1f" y="%d" text-anchor="%s">%s</text>' % (
+                    x(i), height - 10, anchor, html.escape(label)))
+        ends = sorted(y(vs[-1]) for _, vs in series)
+        # 끝 라벨이 겹치면 떼어 놓지 않고 뺀다: 범례와 값 표가 대신한다
+        label_ends = all(b - a >= 15 for a, b in zip(ends, ends[1:]))
+        for k, (name, vs) in enumerate(series):
+            points = " ".join("%.1f,%.1f" % (x(i), y(v)) for i, v in enumerate(vs))
+            out.append('<polyline class="line s%d" points="%s"/>' % (k + 1, points))
+        for k, (name, vs) in enumerate(series):
+            for i, v in enumerate(vs):
+                tip = "%s%s: %s%s" % (labels[i], ", " + name if len(series) > 1 else "", fmt(v), unit)
+                out.append('<circle class="pt s%d%s" cx="%.1f" cy="%.1f" r="4"><title>%s</title></circle>' % (
+                    k + 1, " end" if i == len(vs) - 1 else "", x(i), y(v), html.escape(tip)))
+            if label_ends:
+                out.append('<text class="end-label" x="%.1f" y="%.1f">%s</text>' % (
+                    x(len(vs) - 1) + 10, y(vs[-1]) + 4, fmt(vs[-1])))
+        out.append("</svg>")
+        return '<div class="plot scroll" tabindex="0">%s</div>' % "".join(out)
+
+    def node(self, item, at):
+        if not isinstance(item, dict):
+            self.err(at, "label을 가진 객체여야 한다")
+            return "", ""
+        label = html.escape(self.text(item.get("label"), at + ".label"))
+        desc = self.text(item.get("desc"), at + ".desc", required=False)
+        return label, '<span>%s</span>' % self.inline(desc, at) if desc else ""
+
+    def block_diagram(self, block, where):
+        kind = block.get("kind")
+        if not self.one_of(kind, ("flow", "flowchart", "tree", "timeline")):
+            self.err(where + ".kind", "flow, flowchart, tree, timeline 중 하나다")
+            return ""
+        title = self.text(block.get("title"), where + ".title", required=False)
+        head = "<figcaption>%s</figcaption>" % self.inline(title, where) if title else ""
+        body = getattr(self, "diagram_" + kind)(block, where)
+        return '<figure class="diagram">%s%s</figure>' % (head, body)
+
+    def diagram_flow(self, block, where):
+        steps = self.items(block, where, "steps")
+        if not 2 <= len(steps) <= 8:
+            self.err(where + ".steps", "단계는 2개에서 8개까지다")
+        rows = []
+        for i, item in enumerate(steps):
+            label, desc = self.node(item, "%s.steps[%d]" % (where, i))
+            rows.append('<li><span class="f-n">%d</span><span class="f-body"><b>%s</b>%s</span></li>' % (i + 1, label, desc))
+        # 다섯 단계까지는 가로로, 넘으면 세로로 놓는다
+        return '<ol class="flow%s" style="--n:%d">%s</ol>' % (" row" if len(steps) <= 5 else "", len(steps), "".join(rows))
+
+    def diagram_flowchart(self, block, where):
+        before = len(self.errors)
+        nodes, order = {}, []
+        raw_nodes = self.items(block, where, "nodes")
+        if not 2 <= len(raw_nodes) <= 24:
+            self.err(where + ".nodes", "노드는 2개에서 24개까지다")
+        for i, item in enumerate(raw_nodes):
+            at = "%s.nodes[%d]" % (where, i)
+            if not isinstance(item, dict):
+                self.err(at, "id와 label을 가진 객체여야 한다")
+                continue
+            nid = item.get("id")
+            if not isinstance(nid, str) or not SOURCE_ID.match(nid) or nid in nodes:
+                self.err(at + ".id", "겹치지 않는 영문, 숫자, -, _ 문자열이어야 한다")
+                continue
+            shape = item.get("shape", "step")
+            if not self.one_of(shape, ("start", "end", "step", "decision")):
+                self.err(at + ".shape", "start, end, step, decision 중 하나다")
+                shape = "step"
+            label = self.text(item.get("label"), at + ".label")
+            if len(label) > 40:
+                self.err(at + ".label", "40자까지다")
+            nodes[nid] = (shape, label)
+            order.append(nid)
+        edges = []
+        for i, item in enumerate(self.items(block, where, "edges")):
+            at = "%s.edges[%d]" % (where, i)
+            if not isinstance(item, dict):
+                self.err(at, "from과 to를 가진 객체여야 한다")
+                continue
+            u, v = item.get("from"), item.get("to")
+            if not self.one_of(u, nodes) or not self.one_of(v, nodes) or u == v:
+                self.err(at, "from과 to는 nodes에 있는 서로 다른 id여야 한다")
+                continue
+            label = self.text(item.get("label"), at + ".label", required=nodes[u][0] == "decision")
+            if len(label) > 12:
+                self.err(at + ".label", "12자까지다")
+            edges.append((u, v, label))
+        for nid in order:
+            if nodes[nid][0] == "decision" and sum(1 for u, _, _ in edges if u == nid) < 2:
+                self.err(where, "판단 노드 %s에서 나가는 화살표가 2개 이상이어야 한다" % nid)
+        if len(self.errors) > before:
+            return ""
+
+        font, line = 14, 20
+        boxes, lines = {}, {}
+        for nid in order:
+            shape, label = nodes[nid]
+            lines[nid] = wrap(label, 116 if shape == "decision" else 148, font)
+            height = len(lines[nid]) * line + (56 if shape == "decision" else 26)
+            boxes[nid] = (200 if shape == "decision" else 180, max(height, 46))
+        pos, routes, back = flow_layout({n: boxes[n] for n in order}, [(u, v) for u, v, _ in edges])
+
+        self.figures += 1
+        arrow = "fc%d" % self.figures
+        right = max(pos[n][0] + boxes[n][0] / 2 for n in order)
+        bottom = max(pos[n][1] + boxes[n][1] / 2 for n in order)
+        out, labels = [], []
+        # 같은 층의 노드끼리 꺾이는 높이를 엇갈리게 해 가로선이 겹쳐 보이지 않게 한다
+        slot = {}
+        for nid in sorted(order, key=lambda n: (pos[n][1], pos[n][0])):
+            slot[nid] = sum(1 for m in slot if pos[m][1] == pos[nid][1]) % 3
+
+        def side(nid, dx, top):
+            """노드 가운데에서 dx만큼 옆으로 간 위(또는 아래) 변의 y. 마름모는 변이 기울어 있다."""
+            (cx, cy), (w, h) = pos[nid], boxes[nid]
+            reach = h / 2 * (1 - abs(dx) / (w / 2)) if nodes[nid][0] == "decision" else h / 2
+            return cy - reach if top else cy + reach
+
+        for i, (u, v, label) in enumerate(edges):
+            if i in routes:
+                pts = routes[i]
+                x0, y0 = pts[0][0], pts[0][1] + boxes[u][1] / 2
+                x1, y1 = pts[-1][0], pts[-1][1] - boxes[v][1] / 2
+                path, px, py = ["M%.1f,%.1f" % (x0, y0)], x0, y0
+                stops = [(qx, qy) for qx, qy, _ in pts[1:-1]] + [(x1, y1)]
+                for k, (qx, qy) in enumerate(stops):
+                    if abs(qx - px) > 0.5:
+                        # 꺾는 곳은 지나온 층 바로 아래의 틈이다
+                        mid = pts[k][1] + pts[k][2] + 22 + 8 * slot[u]
+                        path.append("V%.1f H%.1f" % (mid, qx))
+                        if k == 0 and label:
+                            labels.append((px + (10 if qx > px else -10), mid - 6, "start" if qx > px else "end", label))
+                    elif k == 0 and label:
+                        # 곧장 내려가는 화살표의 이름은 옆으로 꺾이는 형제의 반대쪽에 둔다
+                        lefts = any(routes[j][1][0] < px - 0.5 for j, (w, _, _) in enumerate(edges) if w == u and j in routes)
+                        labels.append((px + (8 if lefts else -8), py + 16, "start" if lefts else "end", label))
+                    px, py = qx, qy
+                    if k == len(stops) - 1:
+                        path.append("V%.1f" % (qy - 1))
+                out.append('<path class="edge" d="%s" marker-end="url(#%s)"/>' % (" ".join(path), arrow))
+            else:
+                # 돌아오는 화살표: 출발 노드 아래 틈으로 나가 오른쪽 바깥을 돌고, 도착 노드 위 틈으로 들어간다
+                n = back.index(i)
+                lane = right + 26 + 16 * n
+                dx0, dx1 = boxes[u][0] / 4, boxes[v][0] / 4
+                x0, y0 = pos[u][0] + dx0, side(u, dx0, False)
+                x1, y1 = pos[v][0] + dx1, side(v, dx1, True)
+                below = pos[u][1] + boxes[u][1] / 2 + 12 + 5 * (n % 3)
+                above = pos[v][1] - boxes[v][1] / 2 - 12 - 5 * (n % 3)
+                out.append('<path class="edge" d="M%.1f,%.1f V%.1f H%.1f V%.1f H%.1f V%.1f" marker-end="url(#%s)"/>' % (
+                    x0, y0, below, lane, above, x1, y1 - 1, arrow))
+                if label:
+                    labels.append((x0 + 8, below - 5, "start", label))
+        width = right + (26 + 16 * len(back) if back else 0)
+        for nid in order:
+            shape, _ = nodes[nid]
+            (cx, cy), (w, h) = pos[nid], boxes[nid]
+            if shape == "decision":
+                out.append('<polygon class="node decision" points="%.1f,%.1f %.1f,%.1f %.1f,%.1f %.1f,%.1f"/>' % (
+                    cx, cy - h / 2, cx + w / 2, cy, cx, cy + h / 2, cx - w / 2, cy))
+            else:
+                out.append('<rect class="node %s" x="%.1f" y="%.1f" width="%d" height="%d" rx="%s"/>' % (
+                    shape, cx - w / 2, cy - h / 2, w, h, "%.1f" % (h / 2) if shape in ("start", "end") else "6"))
+            first = cy - (len(lines[nid]) - 1) * line / 2 + 5
+            out.append('<text class="node-label" x="%.1f" y="%.1f" text-anchor="middle">%s</text>' % (cx, first, "".join(
+                '<tspan x="%.1f" dy="%d">%s</tspan>' % (cx, line if k else 0, html.escape(text))
+                for k, text in enumerate(lines[nid]))))
+        for lx, ly, anchor, label in labels:
+            out.append('<text class="edge-label" x="%.1f" y="%.1f" text-anchor="%s">%s</text>' % (lx, ly, anchor, html.escape(label)))
+        pad, head = 8, 30 if back else 8
+        svg = ('<svg viewBox="%d %d %.0f %.0f" style="--w:%.0fpx" role="img" aria-label="%s"><defs><marker id="%s" '
+               'viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto">'
+               '<path class="arrow" d="M0,0 L8,4 L0,8 z"/></marker></defs>%s</svg>') % (
+            -pad, -head, width + pad * 2, bottom + pad + head, width + pad * 2,
+            html.escape(self.text(block.get("title"), where + ".title", required=False) or "순서도", quote=True),
+            arrow, "".join(out))
+        steps = "".join("<li>%s 다음 %s%s</li>" % (
+            html.escape(nodes[u][1]), html.escape(nodes[v][1]), " (%s)" % html.escape(label) if label else "")
+            for u, v, label in edges)
+        return ('<div class="flowchart scroll" tabindex="0">%s</div><details class="data"><summary>글로 보기</summary>'
+                "<ol>%s</ol></details>") % (svg, steps)
+
+    def diagram_tree(self, block, where):
+        count = [0]
+
+        def walk(item, at, depth):
+            count[0] += 1
+            label, desc = self.node(item, at)
+            children = item.get("children") if isinstance(item, dict) else None
+            inner = ""
+            if children is not None:
+                if not isinstance(children, list):
+                    self.err(at + ".children", "배열이어야 한다")
+                elif children and depth >= 4:
+                    self.err(at + ".children", "계층은 4단계까지다")
+                elif children:
+                    inner = "<ul>%s</ul>" % "".join(
+                        walk(c, "%s.children[%d]" % (at, i), depth + 1) for i, c in enumerate(children))
+            return '<li><span class="t-node"><b>%s</b>%s</span>%s</li>' % (label, desc, inner)
+
+        body = walk(block.get("root"), where + ".root", 1)
+        if count[0] > 40:
+            self.err(where, "계층의 항목은 40개까지다")
+        return '<ul class="tree">%s</ul>' % body
+
+    def diagram_timeline(self, block, where):
+        rows = []
+        for i, item in enumerate(self.items(block, where)):
+            at = "%s.items[%d]" % (where, i)
+            label, desc = self.node(item, at)
+            when = self.text(item.get("when") if isinstance(item, dict) else None, at + ".when")
+            status = item.get("status") if isinstance(item, dict) else None
+            if status is not None and not self.one_of(status, STATUS):
+                self.err(at + ".status", "done, doing, todo 중 하나다")
+                status = None
+            mark = ' class="%s"' % status if status else ""
+            state = '<span class="sr">(%s)</span>' % STATUS[status] if status else ""
+            rows.append('<li%s><span class="tl-when">%s</span><span class="tl-body"><b>%s</b>%s%s</span></li>' % (
+                mark, html.escape(when), label, state, desc))
+        return '<ol class="timeline">%s</ol>' % "".join(rows)
 
     # ----- 문서 -----
     def sources(self):

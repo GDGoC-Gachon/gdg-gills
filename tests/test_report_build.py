@@ -10,6 +10,15 @@ import pytest
 SKILL = Path(__file__).resolve().parents[1] / "skills" / "report-html"
 EXAMPLE = json.loads((SKILL / "assets" / "example-report.json").read_text(encoding="utf-8"))
 
+CHART = {"type": "chart", "kind": "bar", "title": "점수", "labels": ["가", "나", "다"],
+         "series": [{"name": "1차", "values": [3, 12.5, 1284]}]}
+
+FLOWCHART = {"type": "diagram", "kind": "flowchart", "title": "로그인", "nodes": [
+    {"id": "s", "label": "시작", "shape": "start"}, {"id": "q", "label": "비밀번호가 맞나?", "shape": "decision"},
+    {"id": "ok", "label": "첫 화면으로 간다", "shape": "end"}, {"id": "retry", "label": "<다시> 입력한다"}],
+    "edges": [{"from": "s", "to": "q"}, {"from": "q", "to": "ok", "label": "예"},
+              {"from": "q", "to": "retry", "label": "아니오"}, {"from": "retry", "to": "q"}]}
+
 STUDY = {
     "kind": "study",
     "title": "스택과 큐",
@@ -89,6 +98,20 @@ def test_markup_in_content_is_escaped(tmp_path):
     (lambda d: d["chapters"][0].update(role=["scope"]), "chapters[0].role"),
     (lambda d: d["chapters"][1]["blocks"].append({"type": "callout", "tone": ["key"], "text": "a"}), "tone"),
     (lambda d: d["chapters"][1]["blocks"].append({"type": "table", "columns": ["a"], "rows": [[None]]}), "문자열이나 숫자"),
+    (lambda d: d["chapters"][1]["blocks"].append({**CHART, "series": [{"name": "a", "values": [1, "2", 3]}]}), "values[1]"),
+    (lambda d: d["chapters"][1]["blocks"].append({**CHART, "series": [{"name": "a", "values": [1, 2]}]}), "개수가 같은"),
+    (lambda d: d["chapters"][1]["blocks"].append({**CHART, "kind": "pie"}), "bar, line"),
+    (lambda d: d["chapters"][1]["blocks"].append({**CHART, "series": [{"name": "a", "values": [1, -2, 3]}]}), "0 이상"),
+    (lambda d: d["chapters"][1]["blocks"].append({**CHART, "series": [CHART["series"][0]] * 5}), "4개까지"),
+    (lambda d: d["chapters"][1]["blocks"].append({"type": "diagram", "kind": "flow", "steps": [{"label": "a"}]}), "2개에서 8개"),
+    (lambda d: d["chapters"][1]["blocks"].append({**CHART, "series": [{"name": "a", "values": [1e-320, 0, 0]}]}), "0.000001 이상"),
+    (lambda d: d["chapters"][1]["blocks"].append({**CHART, "series": [{"name": "a", "values": [10 ** 400, 0, 0]}]}), "1,000조 이하"),
+    (lambda d: d["chapters"][1]["blocks"].append({**CHART, "labels": ["가", "가", "다"]}), "항목 이름이 겹친다"),
+    (lambda d: d["chapters"][1]["blocks"].append({**FLOWCHART, "edges": FLOWCHART["edges"][:2]}), "2개 이상"),
+    (lambda d: d["chapters"][1]["blocks"].append({**FLOWCHART, "edges": FLOWCHART["edges"] + [{"from": "q", "to": "none"}]}), "서로 다른 id"),
+    (lambda d: d["chapters"][1]["blocks"].append({**FLOWCHART, "edges": [{"from": "s", "to": "q"}, {"from": "q", "to": "ok"}, {"from": "q", "to": "retry", "label": "아니오"}]}), "edges[1].label"),
+    (lambda d: d["chapters"][1]["blocks"].append({"type": "diagram", "kind": "tree", "root": {"children": []}}), "root.label"),
+    (lambda d: d["chapters"][1]["blocks"].append({"type": "diagram", "kind": "timeline", "items": [{"label": "a"}]}), "when"),
 ])
 def test_invalid_report_is_rejected_without_output(tmp_path, change, message):
     data = copy.deepcopy(STUDY)
@@ -118,4 +141,64 @@ def test_image_is_embedded(tmp_path):
     result, out = build(tmp_path, data)
     assert result.returncode == 0, result.stdout
     assert '<img src="data:image/svg+xml;base64,' in out.read_text(encoding="utf-8")
+    assert run("verify.py", out).returncode == 0
+
+
+def test_chart_keeps_every_value_and_scales_bars(tmp_path):
+    data = copy.deepcopy(STUDY)
+    data["chapters"][1]["blocks"] += [
+        {**CHART, "unit": "점", "highlight": "다"},
+        {**CHART, "kind": "line", "series": [{"name": "1차", "values": [3, 12.5, 1284]}, {"name": "2차", "values": [-5, 0, 40]}]},
+    ]
+    result, out = build(tmp_path, data)
+    page = out.read_text(encoding="utf-8")
+    assert result.returncode == 0, result.stdout
+    assert page.count("<td>1,284</td>") == 2 and "<td>12.5</td>" in page and "<td>-5</td>" in page
+    assert 'class="s1" style="--f:1.0000"' in page and page.count('class="mute"') == 2
+    assert page.count('<polyline class="line') == 2 and '<ul class="legend line">' in page
+    assert run("verify.py", out).returncode == 0
+
+
+def test_diagrams_render_every_node(tmp_path):
+    data = copy.deepcopy(STUDY)
+    data["chapters"][1]["blocks"] += [
+        {"type": "diagram", "kind": "flow", "steps": [{"label": "하나"}, {"label": "둘", "desc": "<b>설명</b>"}]},
+        {"type": "diagram", "kind": "tree", "root": {"label": "뿌리", "children": [{"label": "가지", "children": [{"label": "잎"}]}]}},
+        {"type": "diagram", "kind": "timeline", "items": [{"when": "3월", "label": "시작", "status": "done"}, {"when": "6월", "label": "끝"}]},
+    ]
+    result, out = build(tmp_path, data)
+    page = out.read_text(encoding="utf-8")
+    assert result.returncode == 0, result.stdout
+    for word in ("하나", "둘", "뿌리", "가지", "잎", "시작", "끝", "&lt;b&gt;설명&lt;/b&gt;"):
+        assert word in page
+    assert '<li class="done">' in page and '<ol class="flow row"' in page
+    assert run("verify.py", out).returncode == 0
+
+
+def test_small_values_and_deep_tree_edges(tmp_path):
+    data = copy.deepcopy(STUDY)
+    leaf = {"label": "넷", "children": []}
+    data["chapters"][1]["blocks"] += [
+        {**CHART, "kind": "line", "highlight": None, "series": [{"name": "가", "values": [0.001, 0.002, -0.0035]}]},
+        {**CHART, "labels": [" 가 ", "나", "다"], "highlight": " 가 ", "series": [{"values": [1234567.89, 2, 3]}]},
+        {"type": "diagram", "kind": "tree", "root": {"label": "하나", "children": [{"label": "둘", "children": [{"label": "셋", "children": [leaf]}]}]}},
+    ]
+    del data["chapters"][1]["blocks"][-3]["highlight"]
+    result, out = build(tmp_path, data)
+    page = out.read_text(encoding="utf-8")
+    assert result.returncode == 0, result.stdout
+    assert "<td>0.001</td>" in page and "<td>-0.0035</td>" in page and "<td>1,234,567.89</td>" in page
+    assert page.count('class="mute"') == 2 and "넷" in page
+
+
+def test_flowchart_draws_every_node_and_edge_including_loops(tmp_path):
+    data = copy.deepcopy(STUDY)
+    data["chapters"][1]["blocks"] += [FLOWCHART, FLOWCHART]
+    result, out = build(tmp_path, data)
+    page = out.read_text(encoding="utf-8")
+    assert result.returncode == 0, result.stdout
+    assert page.count('<path class="edge"') == 8 and page.count("<polygon") == 2
+    assert page.count('class="node-label"') == 8 and "&lt;다시&gt; 입력한다" in page
+    assert 'id="fc1"' in page and 'id="fc2"' in page and "url(#fc2)" in page
+    assert "다시&gt; 입력한다 다음 비밀번호가 맞나?" in page
     assert run("verify.py", out).returncode == 0

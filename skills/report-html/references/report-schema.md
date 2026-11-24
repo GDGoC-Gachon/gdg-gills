@@ -65,8 +65,74 @@
 | `check` | `items`: `{q, a}` | 질문을 누르면 답이 펼쳐진다 |
 | `tasks` | `items`: `{task, owner, due, status}` | 할 일 표. `status`는 `done`, `doing`, `todo` |
 | `image` | `src`, `alt`, `caption`(선택) | 그림. `src`는 `report.json` 기준 상대 경로이고 HTML 안에 내장된다 |
+| `chart` | `kind`, `title`, `labels`, `series`, `unit`(선택), `highlight`(선택) | 막대 차트와 선 차트. 아래 "차트" 참고 |
+| `diagram` | `kind`, `title`(선택)과 종류별 필드 | 단계 흐름, 계층, 타임라인. 아래 "다이어그램" 참고 |
 
 이미지는 png, jpg, gif, webp, svg이고 하나에 5MB까지다.
+
+## 차트
+
+숫자만 적으면 빌드가 그린다. 색, 축, 눈금은 정해져 있어 고를 수 없다. 값은 그림 아래 "표로 보기"에 전부 남는다.
+
+```json
+{"type": "chart", "kind": "bar", "title": "종류별 등록 수", "unit": "건", "highlight": "우산",
+ "labels": ["우산", "지갑", "충전기"],
+ "series": [{"name": "등록 수", "values": [9, 7, 6]}]}
+```
+
+| kind | 쓰는 때 | 제한 |
+|---|---|---|
+| `bar` | 항목끼리 크기를 비교할 때 | 항목 2~20개, 값은 0 이상 |
+| `line` | 시간에 따른 변화를 볼 때. `labels`는 시간 순서 | 항목 2~60개 |
+
+- `title`은 필수다. 무엇을 그린 것인지 제목이 말해야 한다. 차트의 `title`, `labels`, 계열 `name`에는 굵게나 출처 표기를 쓰지 않는다.
+- `labels`는 서로 달라야 한다. 값은 0이거나 크기가 0.000001 이상 1,000조 이하인 숫자다.
+- 선 차트의 `labels`가 길면 겹치지 않게 일부만 표시된다. 짧게 쓴다(`3월 2주`).
+- `series`는 4개까지이고 각 `values`의 개수는 `labels`와 같아야 한다. 계열이 둘 이상이면 `name`이 필수다.
+- `highlight`는 계열이 하나인 막대 차트에서 강조할 항목 하나다. 나머지는 회색이 된다. 문서가 말하려는 항목이 있을 때만 쓴다.
+- 단위가 다른 두 값을 한 차트에 넣지 않는다. 차트를 둘로 나눈다.
+- 항목이 하나면 차트가 아니라 글로 쓴다. 비율을 보이려는 것이면 막대 차트에 값을 퍼센트로 적는다.
+
+## 다이어그램
+
+```json
+{"type": "diagram", "kind": "flow", "title": "신청에서 승인까지",
+ "steps": [{"label": "신청", "desc": "양식을 낸다"}, {"label": "검토"}, {"label": "승인"}]}
+
+{"type": "diagram", "kind": "tree", "title": "구성",
+ "root": {"label": "앱", "children": [{"label": "등록"}, {"label": "찾기", "children": [{"label": "검색"}]}]}}
+
+{"type": "diagram", "kind": "timeline", "title": "일정",
+ "items": [{"when": "11-20", "label": "초안", "status": "done"}, {"when": "12-01", "label": "발표", "desc": "강의실"}]}
+```
+
+| kind | 쓰는 때 | 필드 | 제한 |
+|---|---|---|---|
+| `flow` | 갈림길 없이 순서대로 가는 절차 | `steps`: `{label, desc}` | 2~8단계. 5단계까지는 가로로 놓인다 |
+| `flowchart` | 판단에 따라 갈리거나 되돌아가는 순서도 | `nodes`: `{id, label, shape}`, `edges`: `{from, to, label}` | 노드 2~24개 |
+| `tree` | 포함 관계, 분류, 구성 | `root`: `{label, desc, children}` | 4단계, 40항목까지 |
+| `timeline` | 날짜가 있는 일정 | `items`: `{when, label, desc, status}` | `status`는 `done`, `doing`, `todo` (선택) |
+
+- `desc`는 모두 선택이고 한 줄로 짧게 쓴다.
+
+순서도(`flowchart`)는 노드와 화살표만 적으면 빌드가 위에서 아래로 배치한다. 위치는 정할 수 없다.
+
+```json
+{"type": "diagram", "kind": "flowchart", "title": "로그인",
+ "nodes": [{"id": "s", "label": "시작", "shape": "start"},
+           {"id": "q", "label": "비밀번호가 맞나?", "shape": "decision"},
+           {"id": "ok", "label": "첫 화면으로 간다", "shape": "end"},
+           {"id": "retry", "label": "다시 입력한다"}],
+ "edges": [{"from": "s", "to": "q"}, {"from": "q", "to": "ok", "label": "예"},
+           {"from": "q", "to": "retry", "label": "아니오"}, {"from": "retry", "to": "q"}]}
+```
+
+- `shape`: `start`, `end`(둥근 끝), `step`(네모, 기본값), `decision`(마름모).
+- `decision`에서 나가는 화살표는 2개 이상이고 각각 `label`(예, 아니오 같은 12자 이내)이 필수다.
+- 노드 `label`은 40자까지이고 길면 자동으로 줄이 바뀐다. 짧게 쓴다.
+- 앞 단계로 되돌아가는 화살표는 오른쪽 바깥으로 돌아간다. 되돌아가는 화살표가 많으면 읽기 어려우니 순서도를 나눈다.
+- 가장 긴 경로가 가운데 줄기로 곧게 놓인다. 노드가 많아 폭이 넓어지면 좁은 화면에서는 옆으로 밀어서 본다.
+- 여러 대상이 서로 주고받는 구성도처럼 순서가 없는 그림은 지원하지 않는다. 따로 그려 `image`로 넣는다.
 
 ## 글 안에서 쓰는 표기
 
