@@ -12,7 +12,7 @@ description: 조사한 내용, 팀 프로젝트 진행 상황, 공부한 내용�
 - `assets/template.html`: 틀. `scripts/build.py`가 내용을 넣는다.
 - `assets/example-report.json`, `assets/example.html`: 팀 프로젝트 예시와 그 결과물. 형식이 헷갈리면 이걸 본다.
 - `scripts/build.py`: `report.json` → HTML. `scripts/verify.py`: 정적 검증. 둘 다 Python 표준 라이브러리만 쓴다.
-- `references/report-schema.md`: 문서 종류별 챕터 구성, 블록, 출처 형식.
+- `references/report-schema.md`: 문서 종류별 챕터 구성, 블록, 출처 형식. `references/design-tokens.md`: 색과 글꼴 토큰, 출처.
 
 ## 절차
 
@@ -71,4 +71,4 @@ HTML 파일의 경로와 여는 법(브라우저로 파일 열기)을 알려 준
 
 ## 템플릿을 고쳐야 할 때
 
-색만이면 `assets/template.html`의 `:root` 토큰만 바꾼다. 구조나 동작을 바꾸면 `assets/example-report.json`으로 다시 빌드해 `scripts/verify.py`를 통과시키고 `assets/example.html`을 갱신한다. 생성된 문서 하나에만 땜질하지 않는다.
+색만이면 `assets/template.html`의 `:root` 토큰만 바꾼다(`references/design-tokens.md`). 구조나 동작을 바꾸면 `assets/example-report.json`으로 다시 빌드해 `scripts/verify.py`를 통과시키고 `assets/example.html`을 갱신한다. 생성된 문서 하나에만 땜질하지 않는다.
