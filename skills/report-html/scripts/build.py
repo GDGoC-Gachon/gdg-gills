@@ -195,7 +195,7 @@ class Report:
             rows.append('<details class="check"><summary>%s</summary><div class="answer">%s</div></details>' % (
                 self.inline(self.text(item.get("q"), at + ".q"), at),
                 self.paragraphs(self.text(item.get("a"), at + ".a"), at)))
-        return "".join(rows)
+        return '<div class="checks">%s</div>' % "".join(rows)
 
     def block_tasks(self, block, where):
         rows = []
@@ -363,7 +363,8 @@ class Report:
             if ch.get("role") == "check" and not any(isinstance(b, dict) and b.get("type") == "check" for b in blocks):
                 self.err(at + ".blocks", "스스로 점검 챕터에는 check 블록이 하나 이상 있어야 한다")
             content = "\n".join(self.block(b, "%s.blocks[%d]" % (at, j), anchors, cid) for j, b in enumerate(blocks))
-            eyebrow = '<p class="eyebrow"><b>%02d</b> / %02d %s</p>' % (i + 2, total, html.escape(role_label))
+            eyebrow = '<p class="eyebrow"><span class="n"><b>%02d</b> / %02d</span><span>%s</span></p>' % (
+                i + 2, total, html.escape(role_label))
             body = '%s\n<h2 id="%s-t" tabindex="-1">%s</h2>\n%s' % (eyebrow, cid, html.escape(name), content)
             rendered.append((i + 2, cid, name, role_label, body, anchors))
 
@@ -371,14 +372,14 @@ class Report:
         if source_rows:
             cid = "ch-%d" % total
             listing = "\n".join(self.source_item(*row) for row in source_rows)
-            body = ('<p class="eyebrow"><b>%02d</b> / %02d</p>\n<h2 id="%s-t" tabindex="-1">출처</h2>\n'
+            body = ('<p class="eyebrow"><span class="n"><b>%02d</b> / %02d</span></p>\n<h2 id="%s-t" tabindex="-1">출처</h2>\n'
                     '<ol class="sources">\n%s\n</ol>') % (total, total, cid, listing)
             source_section = (total, cid, "출처", "출처", body, [])
 
         byline = ['<li><b>작성</b>%s</li>' % html.escape(", ".join(authors)), '<li><b>날짜</b>%s</li>' % html.escape(date)]
         for item in rendered + ([source_section] if source_section else []):
             add(*item)
-        cover = ('<p class="eyebrow"><b>01</b> / %02d %s</p>\n<h1 id="ch-1-t" tabindex="-1">%s</h1>\n%s'
+        cover = ('<p class="eyebrow"><span class="n"><b>01</b> / %02d</span><span>%s</span></p>\n<h1 id="ch-1-t" tabindex="-1">%s</h1>\n%s'
                  '<ul class="byline">%s</ul>\n<div class="summary"><span class="label">요약</span>%s</div>\n'
                  '<ol class="outline">%s</ol>') % (
             total, html.escape(kind_label), html.escape(title),
