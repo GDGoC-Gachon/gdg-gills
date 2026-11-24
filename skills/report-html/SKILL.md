@@ -11,7 +11,8 @@ description: 조사한 내용, 팀 프로젝트 진행 상황, 공부한 내용�
 
 - `assets/template.html`: 틀. `scripts/build.py`가 내용을 넣는다.
 - `assets/example-report.json`, `assets/example.html`: 팀 프로젝트 예시와 그 결과물. 형식이 헷갈리면 이걸 본다.
-- `scripts/build.py`: `report.json` → HTML. `scripts/verify.py`: 정적 검증. 둘 다 Python 표준 라이브러리만 쓴다.
+- `scripts/build.py`: `report.json` → HTML. `scripts/verify.py`: 정적 검증. 둘 다 Python 표준 라이브러리만 쓴다. `scripts/qa.py`: Playwright 화면 검증(선택).
+- `assets/qa/`: `qa.py`가 쓰는 점검용 문서. 모든 블록과 큰 입력이 들어 있다.
 - `references/report-schema.md`: 문서 종류별 챕터 구성, 블록, 출처 형식. `references/design-tokens.md`: 색과 글꼴 토큰, 출처.
 
 ## 절차
@@ -60,11 +61,20 @@ python3 <스킬폴더>/scripts/build.py report.json "{제목}.html"
 
 ```bash
 python3 <스킬폴더>/scripts/verify.py "{제목}.html"   # 종료 코드 0이어야 함
+python3 <스킬폴더>/scripts/qa.py "{제목}.html"       # playwright가 있으면. 없으면 3으로 끝나며 건너뜀
 ```
+
+`qa.py`는 휴대폰 6종과 데스크톱 화면에서 문서를 열어 가로 스크롤, 화면 밖으로 나간 요소, 겹치거나 작은 글자를 찾고, 다크 테마와 발표 모드와 인쇄 레이아웃도 본다. `FAIL`이 나오면 적힌 챕터의 내용을 줄이거나 나눠서(긴 차트 이름, 노드가 많은 순서도) 다시 빌드한다.
 
 ### 6. 전달
 
 HTML 파일의 경로와 여는 법(브라우저로 파일 열기)을 알려 준다. 답장에는 문서 종류, 챕터 수, 출처 수, 내용이 부족해 얇게 쓴 챕터를 짧게 적는다. 발표 모드는 `P`, 챕터 넘기기는 좌우 화살표, 끝내기는 `Esc`라고 한 줄로 알려 준다. `report.json`도 함께 남겨 두면 나중에 고쳐서 다시 빌드할 수 있다.
+
+## 알려진 제한
+
+- 넓은 표, 선 차트, 노드가 많은 순서도는 좁은 화면에서 그 영역만 옆으로 밀어서 본다. 글자를 줄여 억지로 맞추지 않는다.
+- 순서도는 위치를 정할 수 없고, 되돌아가는 화살표가 많으면 선이 가깝게 지나간다. 노드 12개 안팎으로 나누면 읽기 좋다.
+- `qa.py`는 브라우저의 기기 흉내로 확인한다. 실제 휴대폰과 실제 인쇄 결과는 대신 확인해 주지 않는다.
 
 ## 고쳐 달라는 요청을 받으면
 
@@ -72,4 +82,4 @@ HTML 파일의 경로와 여는 법(브라우저로 파일 열기)을 알려 준
 
 ## 템플릿을 고쳐야 할 때
 
-색만이면 `assets/template.html`의 `:root` 토큰만 바꾼다(`references/design-tokens.md`). 구조나 동작을 바꾸면 `assets/example-report.json`으로 다시 빌드해 `scripts/verify.py`를 통과시키고 `assets/example.html`을 갱신한다. 생성된 문서 하나에만 땜질하지 않는다.
+색만이면 `assets/template.html`의 `:root` 토큰만 바꾼다(`references/design-tokens.md`). 구조나 동작을 바꾸면 `assets/example-report.json`으로 다시 빌드해 `scripts/verify.py`를 통과시키고 `assets/example.html`을 갱신한 뒤, 인자 없이 `scripts/qa.py`를 돌려 점검용 문서까지 통과시킨다. 생성된 문서 하나에만 땜질하지 않는다.

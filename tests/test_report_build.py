@@ -222,3 +222,11 @@ def test_flowchart_starts_at_start_node_and_separates_branch_labels(tmp_path):
     spots = re.findall(r'<text class="edge-label" x="([\d.-]+)" y="([\d.-]+)"', charts[2])
     assert len(set(spots)) == 3
     assert ">-1<" not in page.split('class="plot')[-1].split("</svg>")[0]
+
+
+@pytest.mark.parametrize("name", ["research", "study"])
+def test_qa_fixtures_build_and_verify(tmp_path, name):
+    out = tmp_path / "out.html"
+    result = run("build.py", SKILL / "assets" / "qa" / (name + ".json"), out)
+    assert result.returncode == 0, result.stdout
+    assert run("verify.py", out).returncode == 0
