@@ -24,16 +24,12 @@ def description(skill: Path) -> str:
 # CLAUDE.md가 AGENTS.md로의 링크인 경우가 흔해서 블록 내용은 에이전트와 무관하게 같게 둔다.
 def render(skills: list[Path]) -> str:
     rows = [f"- `{PREFIX}{s.name}`: {description(s)}" for s in skills]
-    study_pointer = ["시험 준비 요청에서 과목 폴더 루트에 `agent.md`가 있으면 먼저 읽는다."] if any(
-        skill.name == "setup" for skill in skills
-    ) else []
     return "\n".join([
         BEGIN,
         "## gills 스킬",
         "",
         "gills가 관리하는 블록이다. 직접 고치지 말고 `gills init`을 다시 실행한다.",
         "호출: Claude Code는 `/<이름>`, Codex는 `$<이름>`.",
-        *study_pointer,
         "",
         *rows,
         END,

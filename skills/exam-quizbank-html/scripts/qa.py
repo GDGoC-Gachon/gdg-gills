@@ -105,6 +105,13 @@ async def check_auto_save(browser, path, ok):
                     await page.keyboard.press("ArrowRight")
                     await page.wait_for_timeout(400)
                     ok("시험: 선택 직후 직접 넘겨도 한 문항만 이동", "2 / " in await page.inner_text("#n-pos"))
+            saved = {json.loads(item.read_text(encoding="utf-8"))["mode"]: item
+                     for item in Path(folder).glob(".study/exams/*/attempts/*.json")}
+            saved["study"].write_text('{"edited": true}\n', encoding="utf-8")
+            saved["exam"].unlink()
+            await page.reload()
+            await page.locator("#study-status").filter(has_text="자동 저장에 실패했어요.").wait_for(state="attached")
+            ok("거부된 풀이 뒤의 풀이도 저장", saved["exam"].exists())
             invalid = await page.request.post(url + "attempts", data={})
             ok("저장 요청에 로컬 세션 확인", invalid.status == 403)
         finally:

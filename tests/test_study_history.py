@@ -1,9 +1,13 @@
+import importlib.util
 import json
 import subprocess
 import sys
 from pathlib import Path
 
-SCRIPT = Path(__file__).resolve().parents[1] / "skills/exam-quizbank-html/scripts/study_history.py"
+import pytest
+
+SCRIPTS = Path(__file__).resolve().parents[1] / "skills/exam-quizbank-html/scripts"
+SCRIPT = SCRIPTS / "study_history.py"
 
 
 def import_report(workspace: Path, name: str, attempt_id: str, **meta: str) -> None:
@@ -44,3 +48,36 @@ def test_edited_notes_keep_their_time(tmp_path):
     notes = [json.loads(p.read_text(encoding="utf-8")) for p in tmp_path.glob(".study/exams/*/feedback/*.json")]
     assert len(notes) == 2
     assert max(notes, key=lambda n: n["feedback_at"])["feedback"] == "계산 문제와 단위 변환을 늘려 줘."
+
+
+def test_records_are_saved_where_hard_links_are_unsupported(tmp_path, monkeypatch):
+    spec = importlib.util.spec_from_file_location("study_history", SCRIPT)
+    study_history = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(study_history)
+
+    def no_link(source, target):
+        raise OSError(45, "Operation not supported")
+
+    monkeypatch.setattr(study_history.os, "link", no_link)
+    path = tmp_path / "attempts" / "a.json"
+
+    assert study_history.write_record(path, {"mode": "study"}) is True
+    assert study_history.write_record(path, {"mode": "study"}) is False
+    with pytest.raises(ValueError):
+        study_history.write_record(path, {"mode": "exam"})
+    assert json.loads(path.read_text(encoding="utf-8")) == {"mode": "study"}
+    assert [item.name for item in path.parent.iterdir()] == ["a.json"]
+
+
+def test_verify_rejects_exam_info_that_auto_save_would_refuse(tmp_path):
+    bank = json.loads((SCRIPTS.parent / "assets/example-bank.json").read_text(encoding="utf-8"))
+    bank["meta"]["date"] = 20261020
+    source, page = tmp_path / "bank.json", tmp_path / "bank.html"
+    source.write_text(json.dumps(bank, ensure_ascii=False), encoding="utf-8")
+    subprocess.run([sys.executable, str(SCRIPTS / "build.py"), str(source), str(page)], check=True)
+
+    result = subprocess.run([sys.executable, str(SCRIPTS / "verify.py"), str(page)],
+                            capture_output=True, text=True, encoding="utf-8")
+
+    assert result.returncode == 1
+    assert "meta.date" in result.stdout
