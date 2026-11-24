@@ -68,6 +68,11 @@ def test_records_are_saved_where_hard_links_are_unsupported(tmp_path, monkeypatc
     assert json.loads(path.read_text(encoding="utf-8")) == {"mode": "study"}
     assert [item.name for item in path.parent.iterdir()] == ["a.json"]
 
+    path.write_text("", encoding="utf-8")
+    assert study_history.write_record(path, {"mode": "study"}) is True
+    assert json.loads(path.read_text(encoding="utf-8")) == {"mode": "study"}
+    assert [item.name for item in path.parent.iterdir()] == ["a.json"]
+
 
 def test_verify_rejects_exam_info_that_auto_save_would_refuse(tmp_path):
     bank = json.loads((SCRIPTS.parent / "assets/example-bank.json").read_text(encoding="utf-8"))

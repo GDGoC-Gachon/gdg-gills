@@ -19,11 +19,12 @@ def main():
     b = json.loads(m.group(1))
     qs = b.get("questions", [])
     errs, ids = [], set()
-    meta = b.get("meta", {})
+    meta = b.get("meta") or {}
     if not isinstance(meta, dict): errs.append("meta는 객체여야 함")
     else:
         for k in ("course", "exam", "date", "scope"):
-            if not isinstance(meta.get(k, ""), str):
+            # 템플릿은 빈 값(null, 0, false)을 빈 문자열로 보내므로 그 밖의 값만 막는다.
+            if meta.get(k) and not isinstance(meta[k], str):
                 errs.append(f"meta.{k}: 문자열이어야 함(예: \"2026-10-20\"). 숫자 같은 값이면 풀이 자동 저장이 거부됨")
     for q in qs:
         qid = q.get("id", "?")

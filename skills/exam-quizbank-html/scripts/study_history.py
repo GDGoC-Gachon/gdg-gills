@@ -82,25 +82,23 @@ def write_record(path, record):
             except FileExistsError:
                 raise
             except OSError:
-                # exFAT, FAT처럼 하드 링크가 없는 저장소에서는 새 파일로만 열어 직접 쓴다.
-                write_new_file(path, text)
+                # exFAT, FAT처럼 하드 링크가 없는 저장소: 이름을 새 파일로만 잡은 뒤 완성된 임시 파일로 바꾼다.
+                open(path, "x").close()
+                os.replace(temporary_path, path)
         except FileExistsError:
-            if json.loads(path.read_text(encoding="utf-8")) != record:
+            try:
+                existing = json.loads(path.read_text(encoding="utf-8"))
+            except ValueError:
+                # 쓰다 만 파일은 기록으로 보지 않고 완성된 내용으로 바꾼다.
+                os.replace(temporary_path, path)
+                return True
+            if existing != record:
                 raise ValueError(f"기존 이력과 내용이 다릅니다 ({path.name}).")
             return False
         return True
     finally:
-        temporary_path.unlink()
-
-
-def write_new_file(path, text):
-    with open(path, "x", encoding="utf-8") as target:
-        try:
-            target.write(text)
-        except BaseException:
-            # 쓰다 만 파일이 남으면 같은 풀이를 다시 저장할 수 없다.
-            path.unlink()
-            raise
+        if temporary_path.exists():
+            temporary_path.unlink()
 
 
 def save_history(workspace, prepared):
