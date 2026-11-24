@@ -2,7 +2,8 @@
 """빌드된 문제은행 HTML 정적 검증. 사용: python3 scripts/verify.py 출력파일.html
 검사: JSON 파싱, id 중복, answer 인덱스 범위, 보기 중복, blank 빈칸 유무, short 배열, ox bool,
       topic/explanation/source 누락, 외부 URL 0개, 폰트 내장 여부, 스크립트 문법(node 있으면).
-      concept 존재, explanation 길이, why_wrong 커버리지, 금지 문자(em dash, 가운뎃점).
+      concept 존재, explanation 길이, why_wrong 커버리지, 금지 문자(em dash, 가운뎃점),
+      meta의 course/exam/date/scope 문자열 여부.
 종료 코드 0 = 통과.
 """
 import json, re, shutil, subprocess, sys, tempfile
@@ -18,6 +19,13 @@ def main():
     b = json.loads(m.group(1))
     qs = b.get("questions", [])
     errs, ids = [], set()
+    meta = b.get("meta") or {}
+    if not isinstance(meta, dict): errs.append("meta는 객체여야 함")
+    else:
+        for k in ("course", "exam", "date", "scope"):
+            # 템플릿은 빈 값(null, 0, false)을 빈 문자열로 보내므로 그 밖의 값만 막는다.
+            if meta.get(k) and not isinstance(meta[k], str):
+                errs.append(f"meta.{k}: 문자열이어야 함(예: \"2026-10-20\"). 숫자 같은 값이면 풀이 자동 저장이 거부됨")
     for q in qs:
         qid = q.get("id", "?")
         if qid in ids: errs.append(f"{qid}: 중복 id")
