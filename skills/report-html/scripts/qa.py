@@ -78,6 +78,10 @@ CHECK = r"""(opts) => {
       if (r.width > room + 1 || r.height > n.height) out.push('순서도 노드 밖 글자 "' + el.textContent.slice(0, 12) + '" ' + Math.round(r.width) + '>' + Math.round(room));
     });
     pairs(names, '화살표 이름', 0.5);
+    for (const el of svg.querySelectorAll('.edge')) {
+      const r = el.getBoundingClientRect();
+      if (r.left < box.left - 1 || r.right > box.right + 1 || r.top < box.top - 1 || r.bottom > box.bottom + 1) out.push('순서도 밖으로 나간 화살표');
+    }
     for (const [el, r] of names) {
       if (r.left < box.left - 1 || r.right > box.right + 1) out.push('순서도 밖 이름 "' + el.textContent + '"');
       for (const [node, n] of nodes) if (node.tagName !== 'polygon' && hit(r, n, 1)) out.push('화살표 이름이 노드와 겹침 "' + el.textContent + '"');

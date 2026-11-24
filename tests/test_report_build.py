@@ -246,3 +246,17 @@ def test_start_node_stays_on_top_when_a_loop_returns_to_it(tmp_path):
     assert ys["start"] == 0.0
     ticks = re.findall(r'<text class="tick" x="\d+" y="[\d.]+" text-anchor="end">([^<]+)</text>', page)
     assert len(set(ticks)) == len(ticks) and "0.000003" not in ticks
+
+
+def test_loop_from_the_last_row_stays_inside_the_flowchart(tmp_path):
+    data = copy.deepcopy(STUDY)
+    data["chapters"][1]["blocks"].append({"type": "diagram", "kind": "flowchart", "nodes": [
+        {"id": "s", "label": "시작", "shape": "start"}, {"id": "a", "label": "가"}, {"id": "b", "label": "나"}],
+        "edges": [{"from": "s", "to": "a"}, {"from": "a", "to": "b"}, {"from": "b", "to": "a"}]})
+    result, out = build(tmp_path, data)
+    page = out.read_text(encoding="utf-8")
+    assert result.returncode == 0, result.stdout
+    import re
+    x, y, w, h = map(float, re.search(r'<svg viewBox="([-\d. ]+)" style="--w', page).group(1).split())
+    loop = re.findall(r'<path class="edge" d="(M[^"]*H[^"]*V[^"]*H[^"]*)"', page)[-1]
+    assert max(float(v) for v in re.findall(r"V([\d.]+)", loop)) <= y + h

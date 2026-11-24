@@ -682,6 +682,7 @@ class Report:
                 x1, y1 = pos[v][0] + dx1, side(v, dx1, True)
                 below = pos[u][1] + half[u] + 12 + 5 * (n % 3)
                 above = pos[v][1] - half[v] - 12 - 5 * (n % 3)
+                bottom = max(bottom, below + 4)  # 맨 아래 층에서 나가는 선도 그림 안에 들게 한다
                 out.append('<path class="edge" d="M%.1f,%.1f V%.1f H%.1f V%.1f H%.1f V%.1f" marker-end="url(#%s)"/>' % (
                     x0, y0, below, lane, above, x1, y1 - 1, arrow))
                 if label:
