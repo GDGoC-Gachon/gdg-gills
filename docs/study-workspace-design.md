@@ -6,7 +6,7 @@
 
 ## 현재 확인한 구조
 
-- `g-setup`은 과목 폴더 루트에 `STUDY.md`와 `agent.md`를 만들고 다음 스킬을 제안한다. `STUDY.md`는 시험 하나의 날짜, 범위, 자료 위치를 담고, `agent.md`는 다음 세션이 자료와 풀이 이력을 찾는 규칙을 담는다. gills 관리 블록은 시험 준비 요청에서 과목 폴더 루트의 `agent.md`를 먼저 읽으라고 안내한다. [setup 스킬](../skills/setup/SKILL.md), [gills 지침 관리 코드](../src/gills/context.py)
+- `g-setup`은 과목 폴더 루트에 `STUDY.md`를 만들고 다음 스킬을 제안한다. `STUDY.md`는 시험 하나의 날짜, 범위, 자료 위치를 담는다. 다음 세션이 자료와 풀이 이력을 찾는 규칙은 각 스킬의 `SKILL.md`에 적혀 있어, gills 관리 블록 없이 스킬만 가져가도 동작한다. [setup 스킬](../skills/setup/SKILL.md), [ask 스킬](../skills/ask/SKILL.md)
 - 문제은행은 단일 시험의 `bank.json`을 독립 HTML로 만든다. 브라우저는 시험별 풀이 상태를 `localStorage`에 저장한다. 풀이 상태 키는 과목명, 시험명, 문항 수를 쓰므로, 같은 출처의 페이지에 문제 수가 같은 새 버전을 올리면 진행 상태가 섞일 수 있다. 완료한 풀이와 메모의 키에는 문제 내용의 해시(`bank_id`)가 별도로 들어간다. [문제은행 스킬](../skills/exam-quizbank-html/SKILL.md), [HTML 템플릿](../skills/exam-quizbank-html/assets/template.html)
 - `quiz-feedback.json` v2는 `bank_id`와 완료한 풀이 전체(`attempts`)를 내보내고, 풀이마다 `attempt_id`와 완료 시각을 기록한다. v1 파일은 가장 최근 풀이 한 건만 담고 완료 시각이 없다. [피드백 형식](../skills/exam-quizbank-html/references/bank-schema.md#재생성용-피드백)
 - 문제은행 스킬의 `serve_study.py`가 `127.0.0.1`에서 HTML을 내보내고, 채점이 끝난 풀이를 과목 폴더의 `.study/exams/<exam-id>/attempts/`에 저장한다. 메모는 같은 시험의 `feedback/`에 저장한다. `study_history.py`는 내려받은 JSON을 같은 경로로 가져온다. `exam_id`는 과목과 시험명을 정규화한 값의 해시이고, 일시와 범위는 기록마다 `meta`에 남는다. [로컬 서버](../skills/exam-quizbank-html/scripts/serve_study.py), [이력 가져오기](../skills/exam-quizbank-html/scripts/study_history.py)
@@ -20,7 +20,7 @@
 | 항목 | 현재 구현 | 이 제안 |
 |---|---|---|
 | 관리 단위 | 과목 폴더 하나에 시험 하나 | 작업 폴더 하나에 여러 과목과 시험. 이 문서의 작업 폴더는 과목 폴더들을 묶는 상위 폴더다 |
-| 문서 위치 | 과목 폴더 루트의 `STUDY.md`, `agent.md` | `.study/study.md`, `.study/agent.md`, `.study/workspace.json` |
+| 문서 위치 | 과목 폴더 루트의 `STUDY.md` | `.study/study.md`, `.study/agent.md`, `.study/workspace.json` |
 | 시험 ID | 과목과 시험명의 해시. 일시와 범위가 바뀌어도 유지되지만, 이름을 고치면 ID가 달라지고 같은 이름의 다른 학기 시험은 한 폴더에 쌓여 읽을 때 `meta`의 일시로 가른다 | `workspace.json`에 등록한 안정적인 `exam_id`. 이름을 고쳐도 유지하고 다른 학기 시험에는 새 ID를 준다 |
 | 시험별 폴더 | `attempts/`, `feedback/` | `banks/<bank-id>/`, `attempts/`, `notes.md` |
 | 로컬 서버 | 스킬의 `serve_study.py`가 HTML 하나를 내보낸다 | `gills study serve`가 대시보드, 풀이 HTML, 저장 API를 함께 내보낸다 |

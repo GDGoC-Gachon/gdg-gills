@@ -64,13 +64,20 @@ def prepare(report):
 
 def write_record(path, record):
     path.parent.mkdir(parents=True, exist_ok=True)
+    text = json.dumps(record, ensure_ascii=False, indent=2) + "\n"
     temp = NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False)
     temporary_path = Path(temp.name)
     try:
         with temp:
-            temp.write(json.dumps(record, ensure_ascii=False, indent=2) + "\n")
+            temp.write(text)
         try:
-            os.link(temporary_path, path)
+            try:
+                os.link(temporary_path, path)
+            except FileExistsError:
+                raise
+            except OSError:
+                # exFAT, FAT처럼 하드 링크가 없는 저장소에서는 새 파일로만 열어 직접 쓴다.
+                write_new_file(path, text)
         except FileExistsError:
             if json.loads(path.read_text(encoding="utf-8")) != record:
                 raise ValueError(f"기존 이력과 내용이 다릅니다 ({path.name}).")
@@ -78,6 +85,16 @@ def write_record(path, record):
         return True
     finally:
         temporary_path.unlink()
+
+
+def write_new_file(path, text):
+    with open(path, "x", encoding="utf-8") as target:
+        try:
+            target.write(text)
+        except BaseException:
+            # 쓰다 만 파일이 남으면 같은 풀이를 다시 저장할 수 없다.
+            path.unlink()
+            raise
 
 
 def save_history(workspace, prepared):
