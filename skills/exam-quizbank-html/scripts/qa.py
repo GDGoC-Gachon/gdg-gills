@@ -86,6 +86,13 @@ async def check_auto_save(browser, path, ok):
             records = [json.loads(item.read_text(encoding="utf-8"))
                        for item in Path(folder).glob(".study/exams/*/attempts/*.json")]
             ok("연결 실패 후 새로고침에서 시험 결과 재저장", sorted(record["mode"] for record in records) == ["exam", "study"])
+            saved = {json.loads(item.read_text(encoding="utf-8"))["mode"]: item
+                     for item in Path(folder).glob(".study/exams/*/attempts/*.json")}
+            saved["study"].write_text('{"edited": true}\n', encoding="utf-8")
+            saved["exam"].unlink()
+            await page.reload()
+            await page.locator("#study-status").filter(has_text="자동 저장에 실패했어요.").wait_for(state="attached")
+            ok("거부된 풀이 뒤의 풀이도 저장", saved["exam"].exists())
             invalid = await page.request.post(url + "attempts", data={})
             ok("저장 요청에 로컬 세션 확인", invalid.status == 403)
         finally:
