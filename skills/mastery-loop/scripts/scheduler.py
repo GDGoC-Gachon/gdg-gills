@@ -140,6 +140,10 @@ def _finalize(item, grade, confidence, when, interval, exam_date, flag):
     scaling, set the due date (never past the exam), and append history."""
     if flag == "hypercorrect":
         interval = 1  # confident error -> always retest tomorrow, whatever the algorithm
+    # On or after the exam day there is no horizon left to compress toward:
+    # schedule normally instead of clamping the next review back to the exam.
+    if exam_date is not None and when >= exam_date:
+        exam_date = None
     if exam_date is not None:
         days_left = (exam_date - when).days
         if days_left <= 1:
