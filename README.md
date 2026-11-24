@@ -61,7 +61,7 @@ uvx --from git+https://github.com/GDGoC-Gachon/gdg-gills gills init
 | 스킬 | 하는 일 |
 |---|---|
 | [`ask`](skills/ask/SKILL.md) | 시험 준비 상황에 맞는 학습 스킬과 다음 행동을 안내합니다 |
-| [`setup`](skills/setup/SKILL.md) | 과목 폴더 루트에 시험 정보와 자료를 담은 `STUDY.md`, 학습 작업을 안내하는 `agent.md`를 준비합니다 |
+| [`setup`](skills/setup/SKILL.md) | 과목 폴더 루트에 시험 정보와 자료를 담은 `STUDY.md`를 준비합니다 |
 | [`wait-what`](skills/wait-what/SKILL.md) | 공부 중 이해하기 어려웠던 대목을 자료의 용어로 다시 설명합니다 |
 
 ### [`exam-quizbank-html`](skills/exam-quizbank-html/SKILL.md)
