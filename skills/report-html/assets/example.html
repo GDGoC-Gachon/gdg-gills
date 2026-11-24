@@ -1,0 +1,459 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="gills-report" content="kind=team;chapters=8;sources=1">
+<title>캠퍼스 분실물 알림 앱 중간 공유</title>
+<style>
+/* ---------- 토큰 ---------- */
+/* 색과 글꼴은 GDG on Campus 브랜드 가이드를 따른다 (references/design-tokens.md) */
+:root{
+  --font:"Google Sans",-apple-system,BlinkMacSystemFont,"Pretendard Variable",Pretendard,"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR","Segoe UI",Roboto,sans-serif;
+  --mono:"Google Sans Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,"D2Coding",monospace;
+  --blue:#4285F4; --green:#34A853; --yellow:#F9AB00; --red:#EA4335;
+  --bg:#FFFFFF; --soft:#F0F0F0; --ink:#1E1E1E; --ink-2:#5C5C5C; --ink-3:#767676; --line:#E4E4E4; --line-2:#C8C8C8;
+  --accent:#4285F4; --warn:#F9AB00; --ok:#34A853;
+  --r:8px; --side-w:272px; --scale:1;
+}
+:root[data-theme="dark"]{
+  --bg:#1E1E1E; --soft:#2B2B2B; --ink:#F0F0F0; --ink-2:#B8B8B8; --ink-3:#8F8F8F; --line:#353535; --line-2:#505050;
+  --accent:#57CAFF; --warn:#FFD427; --ok:#5CDB6D;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --bg:#1E1E1E; --soft:#2B2B2B; --ink:#F0F0F0; --ink-2:#B8B8B8; --ink-3:#8F8F8F; --line:#353535; --line-2:#505050;
+  --accent:#57CAFF; --warn:#FFD427; --ok:#5CDB6D;
+}}
+
+/* ---------- 기본 ---------- */
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font)}
+body{font-size:16px;line-height:1.75;min-height:100vh;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;cursor:pointer;border:none;background:none;padding:0}
+a{color:inherit;text-decoration-color:var(--accent);text-decoration-thickness:2px;text-underline-offset:4px}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
+h1:focus,h2:focus{outline:none}
+kbd{font-family:var(--mono);font-size:.78em;border:1px solid currentColor;border-radius:4px;padding:0 5px;opacity:.6}
+.skip{position:absolute;left:-9999px;top:0;background:var(--ink);color:var(--bg);padding:8px 14px;z-index:50}
+.skip:focus{left:0}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* ---------- 사이드바 ---------- */
+.shell{display:grid;grid-template-columns:var(--side-w) minmax(0,1fr);min-height:100vh}
+.side{position:sticky;top:0;height:100vh;display:flex;flex-direction:column;background:var(--bg);border-right:1px solid var(--line)}
+.side-head{padding:28px 24px 22px}
+.mark{display:flex;gap:5px;margin-bottom:20px}
+.mark i{width:8px;height:8px;border-radius:50%;background:var(--blue)}
+.mark i:nth-child(2){background:var(--red)}
+.mark i:nth-child(3){background:var(--yellow)}
+.mark i:nth-child(4){background:var(--green)}
+.kind{display:block;font-size:12px;font-weight:700;color:var(--ink-3)}
+.doc-title{margin:2px 0 0;font-size:16px;font-weight:800;line-height:1.4;letter-spacing:-.01em;word-break:keep-all}
+.side nav{flex:1;overflow-y:auto;padding:0 12px 12px}
+.toc,.toc ol{list-style:none;margin:0;padding:0}
+.toc > li > a{display:flex;gap:12px;align-items:baseline;padding:7px 12px;border-radius:6px;color:var(--ink-2);text-decoration:none;font-size:14px;line-height:1.45;word-break:keep-all}
+.toc > li > a:hover{color:var(--ink)}
+.toc .num{font-family:var(--mono);font-size:11px;color:var(--ink-3);flex:none}
+.toc > li.active > a{background:var(--soft);color:var(--ink);font-weight:700}
+.toc > li.active .num{color:var(--ink)}
+.toc .sub{display:none;margin:4px 0 10px 38px;border-left:1px solid var(--line)}
+.toc > li.active .sub{display:block}
+.toc .sub a{display:block;padding:3px 12px;font-size:13px;line-height:1.45;color:var(--ink-3);text-decoration:none;word-break:keep-all}
+.toc .sub a:hover{color:var(--ink)}
+.side-foot{padding:14px 16px 18px;border-top:1px solid var(--line);display:flex;flex-wrap:wrap;gap:6px}
+.side-foot button{flex:1;min-height:36px;border-radius:6px;font-size:13px;color:var(--ink-2)}
+.side-foot button:hover{background:var(--soft);color:var(--ink)}
+.side-foot .wide{flex:1 0 100%;min-height:40px;display:flex;align-items:center;justify-content:center;gap:8px;border:1px solid var(--ink);color:var(--ink);font-weight:700}
+.side-foot .wide:hover{background:var(--ink);color:var(--bg)}
+.menu,.scrim{display:none}
+
+/* ---------- 본문 ---------- */
+main{padding:72px clamp(24px,6vw,88px) 96px;min-width:0}
+/* 챕터 해시로 열 때 브라우저가 제목 아래로 스크롤하지 않게 여백을 크게 잡는다 */
+.chapter{max-width:720px;margin:0 auto;font-size:calc(1em * var(--scale));scroll-margin-top:100vh}
+.js .chapter:not(.active){display:none}
+.eyebrow{display:flex;gap:12px;align-items:baseline;margin:0 0 16px;font-size:.8em;color:var(--ink-3)}
+.eyebrow .n{font-family:var(--mono)}
+.eyebrow b{color:var(--ink);font-weight:700}
+.chapter h1,.chapter h2{margin:0 0 .8em;font-weight:800;letter-spacing:-.03em;line-height:1.2;word-break:keep-all}
+.chapter h1{font-size:2.6em}
+.chapter h2{font-size:2.1em}
+.chapter h3{margin:2.4em 0 .7em;font-size:1.2em;font-weight:800;letter-spacing:-.01em;line-height:1.4;scroll-margin-top:24px;word-break:keep-all}
+.chapter p{margin:0 0 1.1em}
+.chapter ul,.chapter ol{margin:0 0 1.2em;padding-left:1.3em}
+.chapter li{margin:.3em 0;padding-left:.2em}
+.chapter ul > li::marker{color:var(--line-2)}
+.chapter ol > li::marker{font-family:var(--mono);font-size:.86em;color:var(--ink-3)}
+code{font-family:var(--mono);font-size:.88em;background:var(--soft);padding:2px 6px;border-radius:4px}
+pre{margin:0 0 1.4em;background:var(--soft);border-radius:var(--r);padding:16px 18px;overflow-x:auto;font-size:.88em;line-height:1.65}
+pre code{background:none;padding:0;font-size:1em}
+.lang{display:block;font-family:var(--mono);font-size:.82em;color:var(--ink-3);margin-bottom:8px}
+sup.cite{font-size:.7em;line-height:0}
+sup.cite a{text-decoration:none;font-family:var(--mono);color:var(--ink-2);padding:0 1px}
+sup.cite a:hover{color:var(--ink)}
+
+.subtitle{margin:-.6em 0 1.4em;font-size:1.1em;color:var(--ink-2);word-break:keep-all}
+.chapter .byline{display:flex;flex-wrap:wrap;gap:4px 24px;margin:0 0 2.6em;padding:0;list-style:none;font-size:.86em;color:var(--ink-2)}
+.chapter .byline li{margin:0;padding:0}
+.byline b{font-weight:700;color:var(--ink);margin-right:8px}
+.summary{border-top:2px solid var(--ink);padding-top:16px;margin:0 0 2.8em}
+.summary .label{display:block;font-size:.76em;font-weight:700;color:var(--ink-3);margin-bottom:8px}
+.summary p{font-size:1.12em;line-height:1.7;letter-spacing:-.005em}
+.summary p:last-child,.callout p:last-child,blockquote p:last-child{margin-bottom:0}
+.chapter .outline{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+.chapter .outline li{margin:0;padding:0;border-bottom:1px solid var(--line)}
+.outline a{display:flex;gap:18px;align-items:baseline;padding:12px 0;text-decoration:none;font-weight:600;word-break:keep-all}
+.outline a:hover span:nth-child(2){text-decoration:underline;text-decoration-color:var(--accent);text-decoration-thickness:2px;text-underline-offset:4px}
+.outline .num{font-family:var(--mono);font-size:.78em;font-weight:400;color:var(--ink-3);flex:none}
+.outline .role{margin-left:auto;font-size:.8em;font-weight:400;color:var(--ink-3);flex:none;padding-left:12px}
+
+.callout{margin:0 0 1.8em;padding:2px 0 2px 18px;border-left:3px solid var(--accent)}
+.callout .label{display:block;font-size:.78em;font-weight:800;margin-bottom:2px}
+.callout.warn{border-left-color:var(--warn)}
+.callout.note{border-left-color:var(--line-2);color:var(--ink-2)}
+blockquote{margin:0 0 1.4em;padding:0 0 0 18px;border-left:3px solid var(--ink);font-size:1.06em}
+figure{margin:0 0 1.6em}
+figure img{display:block;max-width:100%;height:auto;border-radius:var(--r)}
+figcaption{margin-top:8px;font-size:.84em;color:var(--ink-3)}
+.table{margin:0 0 1.6em}
+.table .scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:.94em;line-height:1.55}
+caption{caption-side:top;text-align:left;padding:0 0 10px;font-size:.88em;font-weight:700;color:var(--ink-2)}
+th,td{text-align:left;vertical-align:top;padding:11px 24px 11px 0}
+th:last-child,td:last-child{padding-right:0}
+th{padding-top:0;padding-bottom:8px;font-size:.84em;font-weight:700;color:var(--ink-3);border-bottom:1px solid var(--ink);white-space:nowrap}
+td{border-bottom:1px solid var(--line)}
+.terms{margin:0 0 1.6em;border-top:1px solid var(--line)}
+.terms div{display:grid;grid-template-columns:minmax(110px,24%) 1fr;gap:4px 24px;padding:11px 0;border-bottom:1px solid var(--line)}
+.terms dt{font-weight:700}
+.terms dd{margin:0;color:var(--ink-2)}
+.checks{margin:0 0 1.6em;border-top:1px solid var(--line)}
+.check{border-bottom:1px solid var(--line)}
+.check summary{cursor:pointer;padding:14px 0;font-weight:600;list-style:none;display:flex;gap:14px;align-items:baseline}
+.check summary::-webkit-details-marker{display:none}
+.check summary::before{content:"Q";font-family:var(--mono);font-size:.82em;font-weight:400;color:var(--ink-3);flex:none}
+.check summary::after{content:"답 보기";margin-left:auto;font-size:.78em;font-weight:400;color:var(--ink-3);flex:none;padding-left:12px}
+.check[open] summary::after{content:"접기"}
+.check .answer{padding:0 0 16px 22px;color:var(--ink-2)}
+.check .answer p:last-child{margin-bottom:0}
+.status{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
+.status::before{content:"";width:8px;height:8px;border-radius:50%;border:1.5px solid var(--line-2);flex:none}
+.status.done::before{background:var(--ok);border-color:var(--ok)}
+.status.doing::before{background:var(--accent);border-color:var(--accent)}
+.status.todo{color:var(--ink-3)}
+.chapter .sources{margin:0;padding:0;list-style:none;counter-reset:src;border-top:1px solid var(--line)}
+.chapter .sources li{counter-increment:src;position:relative;margin:0;padding:14px 0 14px 40px;border-bottom:1px solid var(--line);scroll-margin-top:24px;overflow-wrap:anywhere}
+.sources li::before{content:counter(src);position:absolute;left:0;top:16px;font-family:var(--mono);font-size:.82em;color:var(--ink-3)}
+.sources li:target{box-shadow:inset 3px 0 0 var(--accent);padding-left:52px}
+.sources li:target::before{left:14px}
+.sources .s-title{font-weight:700}
+.sources .s-meta,.sources .s-note{display:block;font-size:.88em;color:var(--ink-2)}
+
+.pager{max-width:720px;margin:80px auto 0;padding-top:18px;border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:24px}
+.pager button{display:flex;flex-direction:column;gap:2px;max-width:46%;padding:4px 0;text-align:left}
+.pager #btn-next{margin-left:auto;text-align:right;align-items:flex-end}
+.pager .dir{font-size:12px;color:var(--ink-3)}
+.pager .name{font-size:15px;font-weight:700;line-height:1.4;word-break:keep-all}
+.pager button:hover .name{text-decoration:underline;text-decoration-color:var(--accent);text-decoration-thickness:2px;text-underline-offset:4px}
+.pager button:disabled{visibility:hidden}
+.present-bar{display:none}
+
+/* ---------- 발표 모드 ---------- */
+body.present{--scale:1.4}
+body.present .shell{grid-template-columns:minmax(0,1fr)}
+body.present .side,body.present .menu,body.present .pager{display:none}
+body.present main{padding:8vh 8vw 120px}
+body.present .chapter{max-width:1120px}
+body.present .present-bar{display:flex;position:fixed;left:0;right:0;bottom:0;align-items:center;gap:16px;padding:10px 20px;background:var(--bg);border-top:1px solid var(--line);color:var(--ink-2);font-size:13px;z-index:30}
+.present-bar .track{flex:1;height:2px;background:var(--line)}
+.present-bar .fill{height:100%;width:0;background:var(--accent)}
+.present-bar button{min-height:34px;padding:0 10px;border-radius:6px}
+.present-bar button:hover:not(:disabled){background:var(--soft);color:var(--ink)}
+.present-bar button:disabled{opacity:.35;cursor:default}
+.present-bar .pos{font-family:var(--mono);color:var(--ink)}
+.blank{display:none;position:fixed;inset:0;background:#000;z-index:40}
+body.blanked .blank{display:block}
+
+/* ---------- 좁은 화면 ---------- */
+@media (max-width:900px){
+  .shell{grid-template-columns:minmax(0,1fr)}
+  .side{position:fixed;left:0;top:0;bottom:0;width:min(var(--side-w),86vw);z-index:25;transform:translateX(-100%);visibility:hidden;transition:transform .2s,visibility .2s}
+  body.menu-open .side{transform:none;visibility:visible}
+  .menu{display:flex;align-items:baseline;gap:10px;position:sticky;top:0;z-index:20;width:100%;min-height:48px;padding:14px 24px;background:var(--bg);border-bottom:1px solid var(--line);font-size:13px;font-weight:700;text-align:left}
+  .menu .cur{font-weight:400;color:var(--ink-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  body.menu-open .scrim{display:block;position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:22}
+  main{padding:36px 24px 72px}
+  .chapter h1{font-size:2em}
+  .chapter h2{font-size:1.7em}
+  .terms div{grid-template-columns:1fr}
+  .chapter h3,.chapter .sources li{scroll-margin-top:64px}
+  body.present{--scale:1.12}
+  body.present main{padding:28px 24px 110px}
+}
+@media (prefers-reduced-motion:reduce){ *{transition:none !important;scroll-behavior:auto !important} }
+
+/* ---------- 인쇄 ---------- */
+@media print{
+  /* 다크 테마 선택자와 명시도를 맞춰야 인쇄에서 밝은 값이 이긴다 */
+  :root,:root[data-theme="dark"],:root:not([data-theme="light"]){--bg:#fff;--soft:#f0f0f0;--ink:#000;--ink-2:#333;--ink-3:#555;--line:#ccc;--line-2:#999;--accent:#4285F4;--warn:#F9AB00;--ok:#34A853;--scale:1}
+  body{font-size:11pt;line-height:1.6}
+  body.present{--scale:1}
+  .shell{display:block}
+  .side,.menu,.scrim,.pager,.present-bar,.blank,.skip{display:none !important}
+  main,body.present main{padding:0}
+  .js .chapter:not(.active),.chapter,body.present .chapter{display:block;max-width:none}
+  .chapter + .chapter{break-before:page}
+  .chapter h3{break-after:avoid}
+  pre{white-space:pre-wrap}
+  .table .scroll{overflow:visible}
+  tr,figure,.callout,.check,.sources li{break-inside:avoid}
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">본문으로 건너뛰기</a>
+<div class="shell">
+  <aside class="side" id="side" aria-label="문서 탐색">
+    <div class="side-head">
+      <span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+      <span class="kind">팀 프로젝트</span>
+      <p class="doc-title">캠퍼스 분실물 알림 앱 중간 공유</p>
+    </div>
+    <nav aria-label="챕터">
+      <ol class="toc">
+        <li><a href="#ch-1"><span class="num">01</span><span>개요</span></a></li>
+        <li><a href="#ch-2"><span class="num">02</span><span>목표와 범위</span></a><ol class="sub"><li><a href="#ch-2-h-1">이번 학기에 만드는 것</a></li><li><a href="#ch-2-h-2">만들지 않는 것</a></li></ol></li>
+        <li><a href="#ch-3"><span class="num">03</span><span>등록과 검색</span></a><ol class="sub"><li><a href="#ch-3-h-1">검색 방식</a></li></ol></li>
+        <li><a href="#ch-4"><span class="num">04</span><span>알림</span></a></li>
+        <li><a href="#ch-5"><span class="num">05</span><span>역할과 일정</span></a></li>
+        <li><a href="#ch-6"><span class="num">06</span><span>문제와 결정할 것</span></a><ol class="sub"><li><a href="#ch-6-h-1">사진을 어디에 저장할까</a></li></ol></li>
+        <li><a href="#ch-7"><span class="num">07</span><span>다음 할 일</span></a></li>
+        <li><a href="#ch-8"><span class="num">08</span><span>출처</span></a></li>
+      </ol>
+    </nav>
+    <div class="side-foot">
+      <button type="button" class="wide" id="btn-present">발표 모드 <kbd>P</kbd></button>
+      <button type="button" id="btn-theme">어둡게</button>
+      <button type="button" id="btn-print">인쇄, PDF</button>
+    </div>
+  </aside>
+  <div class="scrim" id="scrim"></div>
+  <div class="content">
+    <button type="button" class="menu" id="btn-menu" aria-controls="side" aria-expanded="false">챕터 <span class="cur" id="menu-cur"></span></button>
+    <main id="main">
+      <section class="chapter" id="ch-1" data-title="개요" aria-labelledby="ch-1-t">
+<p class="eyebrow"><span class="n"><b>01</b> / 08</span><span>팀 프로젝트</span></p>
+<h1 id="ch-1-t" tabindex="-1">캠퍼스 분실물 알림 앱 중간 공유</h1>
+<p class="subtitle">소프트웨어공학 팀 프로젝트 3조 (예시 문서)</p>
+<ul class="byline"><li><b>작성</b>김하늘, 이도윤, 박서연</li><li><b>날짜</b>2026-11-24</li></ul>
+<div class="summary"><span class="label">요약</span><p>분실물 등록과 검색 화면은 동작하고, 알림 기능은 절반쯤 만들었다. 최종 발표까지 2주가 남았고, 사진 저장 방식 하나를 이번 주 안에 정해야 일정이 지켜진다.</p><p>이 문서는 형식을 보여 주려고 만든 예시이며, 내용은 실제 프로젝트가 아니다.</p></div>
+<ol class="outline"><li><a href="#ch-2"><span class="num">02</span><span>목표와 범위</span></a></li><li><a href="#ch-3"><span class="num">03</span><span>등록과 검색</span><span class="role">진행 내용</span></a></li><li><a href="#ch-4"><span class="num">04</span><span>알림</span><span class="role">진행 내용</span></a></li><li><a href="#ch-5"><span class="num">05</span><span>역할과 일정</span></a></li><li><a href="#ch-6"><span class="num">06</span><span>문제와 결정할 것</span></a></li><li><a href="#ch-7"><span class="num">07</span><span>다음 할 일</span></a></li><li><a href="#ch-8"><span class="num">08</span><span>출처</span></a></li></ol>
+      </section>
+      <section class="chapter" id="ch-2" data-title="목표와 범위" aria-labelledby="ch-2-t">
+<p class="eyebrow"><span class="n"><b>02</b> / 08</span><span>목표와 범위</span></p>
+<h2 id="ch-2-t" tabindex="-1">목표와 범위</h2>
+<p>학교 안에서 물건을 잃어버린 사람과 주운 사람을 이어 주는 웹 앱을 만든다. 지금은 건물마다 분실물 보관함이 따로 있어서, 잃어버린 사람이 건물을 하나씩 돌아야 한다.<sup class="cite"><a href="#src-minutes" aria-label="출처 1">[1]</a></sup></p>
+<h3 id="ch-2-h-1">이번 학기에 만드는 것</h3>
+<ul><li>주운 물건을 사진과 함께 등록하기</li><li>종류와 건물로 분실물 검색하기</li><li>찾는 물건의 <strong>키워드 알림</strong> 받기</li></ul>
+<h3 id="ch-2-h-2">만들지 않는 것</h3>
+<ul><li>본인 확인과 물건 인계 절차 (보관함 담당자가 지금처럼 처리한다)</li><li>학교 계정 로그인 연동</li></ul>
+<div class="callout note"><span class="label">참고</span><p>범위는 2주차 회의에서 정했고, 그 뒤로 바꾸지 않았다.</p></div>
+      </section>
+      <section class="chapter" id="ch-3" data-title="등록과 검색" aria-labelledby="ch-3-t">
+<p class="eyebrow"><span class="n"><b>03</b> / 08</span><span>진행 내용</span></p>
+<h2 id="ch-3-t" tabindex="-1">등록과 검색</h2>
+<p>등록과 검색은 처음부터 끝까지 동작한다. 팀원 세 명이 각자 10건씩 넣어 보며 확인했다.</p>
+<div class="table"><div class="scroll" tabindex="0"><table><caption>화면별 상태</caption><thead><tr><th scope="col">화면</th><th scope="col">상태</th><th scope="col">남은 일</th></tr></thead><tbody><tr><td>분실물 등록</td><td>동작함</td><td>사진 크기 줄이기</td></tr><tr><td>목록과 검색</td><td>동작함</td><td>건물 필터 추가</td></tr><tr><td>상세 보기</td><td>동작함</td><td>없음</td></tr></tbody></table></div></div>
+<h3 id="ch-3-h-1">검색 방식</h3>
+<p>물건 이름과 설명에서 단어가 포함되는지를 본다. 요청은 아래 한 줄이다.</p>
+<pre><span class="lang">http</span><code>GET /items?q=우산&amp;building=가천관</code></pre>
+<dl class="terms"><div><dt>키워드</dt><dd>찾는 사람이 등록해 두는 단어. 새 분실물의 이름이나 설명에 들어 있으면 알림이 간다.</dd></div><div><dt>보관함</dt><dd>건물마다 있는 분실물 보관 장소. 앱에서는 건물 이름으로 표시한다.</dd></div></dl>
+      </section>
+      <section class="chapter" id="ch-4" data-title="알림" aria-labelledby="ch-4-t">
+<p class="eyebrow"><span class="n"><b>04</b> / 08</span><span>진행 내용</span></p>
+<h2 id="ch-4-t" tabindex="-1">알림</h2>
+<p>키워드를 저장하는 부분까지 만들었다. 새 분실물이 등록될 때 알림을 보내는 부분이 남았다.</p>
+<div class="callout warn"><span class="label">막힌 곳</span><p>브라우저 알림은 사용자가 허용해야 뜬다. 허용하지 않은 사람에게는 앱 안의 알림 목록만 보여 주기로 했다.</p></div>
+<blockquote><p>알림이 안 와도 목록에서 확인할 수 있으면 발표 시연에는 충분하다.</p><p><sup class="cite"><a href="#src-minutes" aria-label="출처 1">[1]</a></sup></p></blockquote>
+      </section>
+      <section class="chapter" id="ch-5" data-title="역할과 일정" aria-labelledby="ch-5-t">
+<p class="eyebrow"><span class="n"><b>05</b> / 08</span><span>역할과 일정</span></p>
+<h2 id="ch-5-t" tabindex="-1">역할과 일정</h2>
+<div class="table"><div class="scroll" tabindex="0"><table><thead><tr><th scope="col">할 일</th><th scope="col">담당</th><th scope="col">기한</th><th scope="col">상태</th></tr></thead><tbody><tr><td>등록 화면과 사진 올리기</td><td>김하늘</td><td>11-20</td><td><span class="status done">완료</span></td></tr><tr><td>검색과 건물 필터</td><td>이도윤</td><td>11-27</td><td><span class="status doing">진행 중</span></td></tr><tr><td>키워드 알림 보내기</td><td>박서연</td><td>12-01</td><td><span class="status doing">진행 중</span></td></tr><tr><td>발표 자료와 시연 순서</td><td>김하늘</td><td>12-05</td><td><span class="status todo">예정</span></td></tr></tbody></table></div></div>
+      </section>
+      <section class="chapter" id="ch-6" data-title="문제와 결정할 것" aria-labelledby="ch-6-t">
+<p class="eyebrow"><span class="n"><b>06</b> / 08</span><span>문제와 결정할 것</span></p>
+<h2 id="ch-6-t" tabindex="-1">문제와 결정할 것</h2>
+<h3 id="ch-6-h-1">사진을 어디에 저장할까</h3>
+<p>지금은 서버 폴더에 그대로 저장한다. 사진이 늘면 무료 서버의 저장 공간이 모자란다.</p>
+<div class="table"><div class="scroll" tabindex="0"><table><thead><tr><th scope="col">방법</th><th scope="col">좋은 점</th><th scope="col">걸리는 점</th></tr></thead><tbody><tr><td>올릴 때 크기 줄이기</td><td>코드 수정이 작다</td><td>화질이 떨어진다</td></tr><tr><td>외부 저장소 쓰기</td><td>공간 걱정이 없다</td><td>설정을 새로 배워야 한다</td></tr></tbody></table></div></div>
+<div class="callout key"><span class="label">정해야 할 것</span><p>11월 27일 회의에서 둘 중 하나를 고른다. 팀의 현재 의견은 크기 줄이기다.</p></div>
+      </section>
+      <section class="chapter" id="ch-7" data-title="다음 할 일" aria-labelledby="ch-7-t">
+<p class="eyebrow"><span class="n"><b>07</b> / 08</span><span>다음 할 일</span></p>
+<h2 id="ch-7-t" tabindex="-1">다음 할 일</h2>
+<ol><li>11월 27일까지 사진 저장 방식을 정한다</li><li>12월 1일까지 알림 보내기를 끝낸다</li><li>12월 5일에 시연 순서대로 처음부터 끝까지 돌려 본다</li></ol>
+      </section>
+      <section class="chapter" id="ch-8" data-title="출처" aria-labelledby="ch-8-t">
+<p class="eyebrow"><span class="n"><b>08</b> / 08</span></p>
+<h2 id="ch-8-t" tabindex="-1">출처</h2>
+<ol class="sources">
+<li id="src-minutes"><span class="s-title">3조 팀 회의록</span><span class="s-meta">박서연, 2026-11-17</span><span class="s-note">팀 공유 폴더에 있는 문서. 범위와 알림 방식 결정이 적혀 있다.</span></li>
+</ol>
+      </section>
+      <div class="pager">
+        <button type="button" id="btn-prev"><span class="dir">이전</span><span class="name" id="prev-name"></span></button>
+        <button type="button" id="btn-next"><span class="dir">다음</span><span class="name" id="next-name"></span></button>
+      </div>
+    </main>
+  </div>
+</div>
+<div class="present-bar" id="present-bar">
+  <button type="button" id="p-prev" aria-label="이전 챕터">이전</button>
+  <button type="button" id="p-next" aria-label="다음 챕터">다음</button>
+  <span class="pos" id="p-pos"></span>
+  <div class="track" aria-hidden="true"><div class="fill" id="p-fill"></div></div>
+  <button type="button" id="p-exit">끝내기 <kbd>Esc</kbd></button>
+</div>
+<div class="blank" id="blank" aria-hidden="true"></div>
+<p class="sr" id="live" aria-live="polite"></p>
+<script>
+(function () {
+  'use strict';
+  var root = document.documentElement, body = document.body;
+  root.classList.add('js');
+  var $ = function (id) { return document.getElementById(id); };
+  var chapters = [].slice.call(document.querySelectorAll('.chapter'));
+  var items = [].slice.call(document.querySelectorAll('.toc > li'));
+  var total = chapters.length, cur = 0;
+
+  function show(i, opts) {
+    opts = opts || {};
+    cur = Math.max(0, Math.min(total - 1, i));
+    chapters.forEach(function (c, k) { c.classList.toggle('active', k === cur); });
+    items.forEach(function (li, k) {
+      var on = k === cur, a = li.querySelector('a');
+      li.classList.toggle('active', on);
+      if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+    });
+    var title = chapters[cur].getAttribute('data-title');
+    var label = (cur + 1) + ' / ' + total;
+    $('p-pos').textContent = label;
+    $('prev-name').textContent = cur > 0 ? chapters[cur - 1].getAttribute('data-title') : '';
+    $('next-name').textContent = cur < total - 1 ? chapters[cur + 1].getAttribute('data-title') : '';
+    $('p-fill').style.width = (total > 1 ? (cur / (total - 1)) * 100 : 100) + '%';
+    $('menu-cur').textContent = title;
+    $('btn-prev').disabled = $('p-prev').disabled = cur === 0;
+    $('btn-next').disabled = $('p-next').disabled = cur === total - 1;
+    $('live').textContent = label + ' ' + title;
+    if (!opts.keepHash) history.replaceState(null, '', '#' + chapters[cur].id);
+    if (!opts.keepScroll) {
+      window.scrollTo(0, 0);
+      var h = chapters[cur].querySelector('h1, h2');
+      if (h && opts.focus) h.focus({ preventScroll: true });
+    }
+  }
+
+  // 해시가 가리키는 요소가 든 챕터를 켠 뒤 그 요소로 간다
+  function go(hash, focus) {
+    var id = String(hash).replace(/^#/, '');
+    var el = id ? $(id) : null;
+    var ch = el && el.closest('.chapter');
+    if (!ch) return false;
+    var inner = el !== ch;
+    show(chapters.indexOf(ch), { keepHash: true, keepScroll: inner, focus: focus });
+    if (inner) el.scrollIntoView();
+    return true;
+  }
+
+  function closeMenu() { body.classList.remove('menu-open'); $('btn-menu').setAttribute('aria-expanded', 'false'); }
+
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest ? e.target.closest('a[href^="#"]') : null;
+    if (!a || a.classList.contains('skip')) return;
+    var hash = a.getAttribute('href');
+    if (go(hash, true)) {
+      e.preventDefault();
+      history.pushState(null, '', hash);
+      closeMenu();
+    }
+  });
+  window.addEventListener('popstate', function () { if (!go(location.hash)) show(0, { keepHash: true }); });
+
+  $('btn-prev').onclick = $('p-prev').onclick = function () { show(cur - 1, { focus: true }); };
+  $('btn-next').onclick = $('p-next').onclick = function () { show(cur + 1, { focus: true }); };
+  $('btn-menu').onclick = function () {
+    var open = body.classList.toggle('menu-open');
+    this.setAttribute('aria-expanded', String(open));
+  };
+  $('scrim').onclick = closeMenu;
+
+  function setPresent(on) {
+    body.classList.toggle('present', on);
+    body.classList.remove('blanked');
+    closeMenu();
+    // 전체 화면 요청이 거부돼도 CSS 레이아웃만으로 발표 모드가 동작한다
+    try {
+      if (on && root.requestFullscreen) root.requestFullscreen().catch(function () {});
+      else if (!on && document.fullscreenElement) document.exitFullscreen().catch(function () {});
+    } catch (err) {}
+    show(cur, { keepHash: true });
+  }
+  // 브라우저가 Esc로 전체 화면을 끝내면 keydown이 오지 않는다
+  document.addEventListener('fullscreenchange', function () {
+    if (!document.fullscreenElement && body.classList.contains('present')) setPresent(false);
+  });
+  $('btn-present').onclick = function () { setPresent(true); };
+  $('p-exit').onclick = function () { setPresent(false); };
+  $('blank').onclick = function () { body.classList.remove('blanked'); };
+
+  document.addEventListener('keydown', function (e) {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    var t = e.target, tag = t && t.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (t && t.isContentEditable)) return;
+    var k = e.key, present = body.classList.contains('present');
+    if (k === 'Escape') {
+      if (body.classList.contains('menu-open')) closeMenu();
+      else if (present) setPresent(false);
+      return;
+    }
+    if (k === 'p' || k === 'P' || k === 'ㅔ') { setPresent(!present); return; }
+    if (!present) return;
+    if (body.classList.contains('blanked')) { body.classList.remove('blanked'); e.preventDefault(); return; }
+    if (k === 'ArrowRight' || k === 'PageDown' || (k === ' ' && tag !== 'BUTTON' && tag !== 'SUMMARY')) { show(cur + 1); e.preventDefault(); }
+    else if (k === 'ArrowLeft' || k === 'PageUp') { show(cur - 1); e.preventDefault(); }
+    else if (k === 'Home') { show(0); e.preventDefault(); }
+    else if (k === 'End') { show(total - 1); e.preventDefault(); }
+    else if (k === 'b' || k === 'B' || k === 'ㅠ') { body.classList.add('blanked'); }
+  });
+
+  function isDark() {
+    var t = root.getAttribute('data-theme');
+    return t ? t === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
+  }
+  function paintTheme() { $('btn-theme').textContent = isDark() ? '밝게' : '어둡게'; }
+  try { var saved = localStorage.getItem('gills-report-theme'); if (saved) root.setAttribute('data-theme', saved); } catch (err) {}
+  $('btn-theme').onclick = function () {
+    var next = isDark() ? 'light' : 'dark';
+    root.setAttribute('data-theme', next);
+    try { localStorage.setItem('gills-report-theme', next); } catch (err) {}
+    paintTheme();
+  };
+  paintTheme();
+
+  // 접힌 답은 인쇄되지 않으므로 인쇄하는 동안만 펼친다
+  var opened = [];
+  window.addEventListener('beforeprint', function () {
+    opened = [].slice.call(document.querySelectorAll('details:not([open])'));
+    opened.forEach(function (d) { d.open = true; });
+  });
+  window.addEventListener('afterprint', function () { opened.forEach(function (d) { d.open = false; }); opened = []; });
+  $('btn-print').onclick = function () { window.print(); };
+
+  if (!go(location.hash)) show(0, { keepHash: true });
+})();
+</script>
+</body>
+</html>
