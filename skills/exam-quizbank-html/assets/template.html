@@ -396,24 +396,30 @@ async function syncStudy(){
   if(!studySession || syncing) return;
   syncing = true;
   try {
+    /* 거부된 풀이 하나가 뒤 풀이의 저장을 막지 않도록 실패한 건은 건너뛰고, 다음 동기화 때 다시 보낸다. */
+    var tried = new Set(), failed = 0;
     var nextAttempt = function(){
       return completedAttempts().find(function(attempt){
-        return attempt.attempt_id && !syncedAttempts.has(attempt.attempt_id);
+        return attempt.attempt_id && !syncedAttempts.has(attempt.attempt_id) && !tried.has(attempt.attempt_id);
       });
     };
     for(var attempt = nextAttempt(); attempt; attempt = nextAttempt()){
+      tried.add(attempt.attempt_id);
       showStudyStatus('.study에 저장 중이에요.', false);
-      var response = await fetch('/attempts', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json', 'X-Study-Token': studySession.content},
-        body: JSON.stringify(makeReport([attempt], ''))
-      });
-      if(!response.ok) throw new Error(String(response.status));
-      syncedAttempts.add(attempt.attempt_id);
+      try {
+        var response = await fetch('/attempts', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json', 'X-Study-Token': studySession.content},
+          body: JSON.stringify(makeReport([attempt], ''))
+        });
+        if(!response.ok) throw new Error(String(response.status));
+        syncedAttempts.add(attempt.attempt_id);
+      } catch(e){
+        failed++;
+      }
     }
-    if(syncedAttempts.size) showStudyStatus('.study에 저장했어요.', false);
-  } catch(e){
-    showStudyStatus('자동 저장에 실패했어요. 로컬 실행을 확인하고 새로고침하거나 JSON으로 저장하세요.', true);
+    if(failed) showStudyStatus('자동 저장에 실패했어요. 로컬 실행을 확인하고 새로고침하거나 JSON으로 저장하세요.', true);
+    else if(syncedAttempts.size) showStudyStatus('.study에 저장했어요.', false);
   } finally {
     syncing = false;
   }
