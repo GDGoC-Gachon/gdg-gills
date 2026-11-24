@@ -230,3 +230,19 @@ def test_qa_fixtures_build_and_verify(tmp_path, name):
     result = run("build.py", SKILL / "assets" / "qa" / (name + ".json"), out)
     assert result.returncode == 0, result.stdout
     assert run("verify.py", out).returncode == 0
+
+
+def test_start_node_stays_on_top_when_a_loop_returns_to_it(tmp_path):
+    data = copy.deepcopy(STUDY)
+    data["chapters"][1]["blocks"].append({"type": "diagram", "kind": "flowchart", "nodes": [
+        {"id": "x", "label": "다른 입구"}, {"id": "s", "label": "시작", "shape": "start"}, {"id": "a", "label": "가"}, {"id": "b", "label": "나"}],
+        "edges": [{"from": "s", "to": "a"}, {"from": "a", "to": "b"}, {"from": "b", "to": "s"}, {"from": "x", "to": "b"}]})
+    data["chapters"][1]["blocks"].append({**CHART, "kind": "line", "series": [{"name": "가", "values": [0.000001, 0.000005, 0.000009]}]})
+    result, out = build(tmp_path, data)
+    page = out.read_text(encoding="utf-8")
+    assert result.returncode == 0, result.stdout
+    import re
+    ys = {kind: float(y) for kind, y in re.findall(r'<rect class="node (\w+)" x="[\d.]+" y="([\d.]+)"', page)}
+    assert ys["start"] == 0.0
+    ticks = re.findall(r'<text class="tick" x="\d+" y="[\d.]+" text-anchor="end">([^<]+)</text>', page)
+    assert len(set(ticks)) == len(ticks) and "0.000003" not in ticks

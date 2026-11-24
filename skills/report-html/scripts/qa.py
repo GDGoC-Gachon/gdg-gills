@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
 """화면 QA (선택). 사용: python3 scripts/qa.py [문서.html ...]
-문서를 주지 않으면 assets/qa/의 점검용 문서와 예시를 빌드해 본다.
-휴대폰 6종과 데스크톱에서 챕터마다 가로 스크롤, 화면 밖으로 나간 요소, 잘린 글자, 겹친 글자, 작은 글자와 버튼을 찾고,
-다크 테마, 발표 모드, 인쇄 레이아웃, 챕터 이동을 확인한다. 문제가 있으면 위치를 적고 1로 끝난다.
-QA_SHOTS=폴더 환경 변수를 주면 화면을 저장한다. playwright나 브라우저가 없으면 종료 코드 3.
+문서를 주지 않으면 assets/qa/의 점검용 문서와 예시를 빌드해 본다. QA_SHOTS=폴더를 주면 화면을 저장한다.
+종료 코드: 0 통과, 1 문제 있음, 3 playwright나 브라우저가 없어 건너뜀.
 """
 import os
+import pathlib
 import subprocess
 import sys
 import tempfile
@@ -136,16 +135,26 @@ class Run:
             page.evaluate("i => { history.pushState(null, '', '#ch-' + (i + 1)); window.dispatchEvent(new PopStateEvent('popstate')); }", i)
             self.expect("%s %s ch-%d" % (where, mode, i + 1), page.locator(".chapter.active").count() == 1, "챕터가 하나만 보여야 한다")
             self.fail("%s %s ch-%d" % (where, mode, i + 1), page.evaluate(CHECK, {"minFont": 11, "touch": touch}))
+            if page.evaluate("() => [...document.querySelectorAll('.chapter.active details')].map(d => d.open = true).length"):
+                self.fail("%s %s ch-%d 펼침" % (where, mode, i + 1), page.evaluate(CHECK, {"minFont": 11, "touch": touch}))
+                page.evaluate("() => document.querySelectorAll('.chapter.active details').forEach(d => d.open = false)")
             if mode == "기본":
                 self.shot(page, "%s ch-%d" % (where, i + 1))
 
     def device(self, browser, name, options, url, doc):
         where = "%s / %s" % (doc, name)
+        context = browser.new_context(**options)
+        try:
+            self.walk(context.new_page(), where, name, options, url)
+        except Exception as e:  # 한 화면에서 멈춰도 나머지 결과를 잃지 않는다
+            self.fail(where, ["확인하다 멈춤: %s" % str(e).splitlines()[0]])
+        finally:
+            context.close()
+
+    def walk(self, page, where, name, options, url):
         touch = bool(options.get("is_mobile"))
         narrow = options["viewport"]["width"] <= 900
         errors = []
-        context = browser.new_context(**options)
-        page = context.new_page()
         page.on("pageerror", lambda e: errors.append("스크립트 오류: %s" % e))
         page.goto(url)
         self.chapters(page, where, touch, "기본")
@@ -206,7 +215,8 @@ class Run:
         page.keyboard.press("Escape")
         self.expect(where + " 발표", not page.locator("#present-bar").is_visible(), "Esc로 발표 모드가 끝나야 한다")
 
-        # 인쇄 레이아웃
+        # 인쇄 레이아웃: A4 세로 폭에서 본다
+        page.set_viewport_size({"width": 794, "height": 1123})
         page.emulate_media(media="print")
         printed = page.evaluate("""() => ({
             hidden: [...document.querySelectorAll('.chapter')].filter(c => getComputedStyle(c).display === 'none').length,
@@ -216,9 +226,8 @@ class Run:
         self.expect(where + " 인쇄", printed["hidden"] == 0, "인쇄에서는 모든 챕터가 보여야 한다")
         self.expect(where + " 인쇄", printed["chrome"] == 0, "인쇄에서는 사이드바와 버튼이 없어야 한다")
         self.expect(where + " 인쇄", printed["clipped"] == 0, "인쇄에서는 옆으로 미는 영역이 펼쳐져야 한다")
-        page.emulate_media(media="screen")
+        self.expect(where + " 인쇄", printed["wide"] <= 1, "인쇄 폭을 넘는 내용이 있다 (%dpx)" % printed["wide"])
         self.fail(where, errors)
-        context.close()
 
 
 def launch(pw):
@@ -243,7 +252,7 @@ def main():
             browser = launch(pw)
             for path in pages:
                 for name, options in DEVICES.items():
-                    run.device(browser, name, options, "file://" + path, os.path.basename(path))
+                    run.device(browser, name, options, pathlib.Path(path).as_uri(), os.path.basename(path))
             browser.close()
     print("문서 %d개 x 화면 %d개, 확인 %d건" % (len(pages), len(DEVICES), run.checks))
     if run.fails:

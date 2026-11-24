@@ -66,7 +66,7 @@
 | `tasks` | `items`: `{task, owner, due, status}` | 할 일 표. `status`는 `done`, `doing`, `todo` |
 | `image` | `src`, `alt`, `caption`(선택) | 그림. `src`는 `report.json` 기준 상대 경로이고 HTML 안에 내장된다 |
 | `chart` | `kind`, `title`, `labels`, `series`, `unit`(선택), `highlight`(선택) | 막대 차트와 선 차트. 아래 "차트" 참고 |
-| `diagram` | `kind`, `title`(선택)과 종류별 필드 | 단계 흐름, 계층, 타임라인. 아래 "다이어그램" 참고 |
+| `diagram` | `kind`, `title`(선택)과 종류별 필드 | 단계 흐름, 순서도, 계층, 타임라인. 아래 "다이어그램" 참고 |
 
 이미지는 png, jpg, gif, webp, svg이고 하나에 5MB까지다.
 

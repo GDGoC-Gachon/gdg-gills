@@ -41,8 +41,8 @@ KINDS = {
 SOURCES_REQUIRED = {"research", "study"}
 CALLOUT = {"key": "핵심", "warn": "주의", "note": "참고"}
 STATUS = {"done": "완료", "doing": "진행 중", "todo": "예정"}
-# 차트 계열 색은 템플릿의 --c1..--c4이고 이 순서로만 쓴다 (references/design-tokens.md)
-SERIES_LIMIT = ("c1", "c2", "c3", "c4")
+# 차트 계열 색은 템플릿의 --c1..--c4뿐이다 (references/design-tokens.md)
+SERIES_MAX = 4
 IMAGE_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif",
                ".webp": "image/webp", ".svg": "image/svg+xml"}
 IMAGE_LIMIT = 5 * 1024 * 1024
@@ -67,7 +67,8 @@ def nice_ticks(low, high, target=4):
         low, high = (0, high) if high > 0 else ((low, 0) if low < 0 else (0, 1))
     raw = (high - low) / target
     mag = 10 ** math.floor(math.log10(raw))
-    step = max(next(m * mag for m in (1, 2, 2.5, 5, 10) if raw <= m * mag), 1e-6)
+    # fmt가 여섯째 자리까지만 쓰므로 그 자리에서는 2.5 간격을 쓰지 않는다
+    step = max(next(m * mag for m in ((1, 2, 5, 10) if mag < 1e-5 else (1, 2, 2.5, 5, 10)) if raw <= m * mag), 1e-6)
     start = math.floor(low / step)
     end = math.ceil(high / step)
     return [round(i * step, 10) for i in range(start, end + 1)]
@@ -101,10 +102,8 @@ def wrap(label, limit, size):
 
 
 def flow_layout(nodes, edges):
-    """위에서 아래로 층을 나눠 놓는다. nodes: {id: (w, h)}, edges: [(from, to)].
-    돌아오는 화살표(순환)는 층을 정할 때 빼고 오른쪽 바깥으로 돌려 그린다.
-    반환: 좌표 {id: (cx, cy)}, 앞으로 가는 화살표의 경유점 {edge index: [(x, y, 층 높이의 절반)...]},
-    돌아오는 화살표 index 목록, 노드가 놓인 층 높이의 절반 {id: h}."""
+    """위에서 아래로 층을 나눠 놓는다. 돌아오는 화살표(순환)는 층을 정할 때 뺀다.
+    반환: 노드 좌표, 앞으로 가는 화살표의 경유점, 돌아오는 화살표 번호, 노드가 놓인 층 높이의 절반."""
     gap_x, gap_y = 36, 60
     out = {n: [] for n in nodes}
     for i, (u, v) in enumerate(edges):
@@ -121,8 +120,7 @@ def flow_layout(nodes, edges):
                 visit(v)
         state[u] = 2
 
-    targets = {v for _, v in edges}
-    for n in sorted(nodes, key=lambda n: n in targets):  # 들어오는 화살표가 없는 노드부터 (같으면 적힌 순서)
+    for n in nodes:
         if n not in state:
             visit(n)
     forward = [(i, u, v) for i, (u, v) in enumerate(edges) if i not in back]
@@ -416,9 +414,9 @@ class Report:
             self.err(where + ".labels", "항목 이름이 겹친다")
         series = []
         raw = self.items(block, where, "series")
-        if len(raw) > len(SERIES_LIMIT):
-            self.err(where + ".series", "계열은 %d개까지다" % len(SERIES_LIMIT))
-            raw = raw[:len(SERIES_LIMIT)]
+        if len(raw) > SERIES_MAX:
+            self.err(where + ".series", "계열은 %d개까지다" % SERIES_MAX)
+            raw = raw[:SERIES_MAX]
         for i, item in enumerate(raw):
             at = "%s.series[%d]" % (where, i)
             if not isinstance(item, dict):
@@ -625,8 +623,9 @@ class Report:
             # 마름모는 위아래로 갈수록 좁아지므로, 첫 줄과 끝 줄이 들어가게 줄 수에 맞춰 넓힌다
             wide = max(200, math.ceil(120 * (10 * count + 28) / 28)) if shape == "decision" else 180
             boxes[nid] = (wide, max(height, 46))
-        starts = [n for n in order if nodes[n][0] == "start"]
-        seq = starts + [n for n in order if n not in starts]
+        # 맨 위에 올 순서: start 노드, 들어오는 화살표가 없는 노드, 나머지 (같으면 적힌 순서)
+        targets = {v for _, v, _ in edges}
+        seq = sorted(order, key=lambda n: (nodes[n][0] != "start", n in targets))
         pos, routes, back, half = flow_layout({n: boxes[n] for n in seq}, [(u, v) for u, v, _ in edges])
 
         self.figures += 1

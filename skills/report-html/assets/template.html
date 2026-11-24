@@ -86,7 +86,7 @@ main{padding:72px clamp(24px,6vw,88px) 96px;min-width:0}
 .chapter li{margin:.3em 0;padding-left:.2em}
 .chapter ul > li::marker{color:var(--line-2)}
 .chapter ol > li::marker{font-family:var(--mono);font-size:.86em;color:var(--ink-3)}
-code{font-family:var(--mono);font-size:.88em;background:var(--soft);padding:2px 6px;border-radius:4px;overflow-wrap:anywhere}
+code{font-family:var(--mono);font-size:.88em;background:var(--soft);padding:2px 6px;border-radius:4px;overflow-wrap:break-word}
 pre{margin:0 0 1.4em;background:var(--soft);border-radius:var(--r);padding:16px 18px;overflow-x:auto;font-size:.88em;line-height:1.65}
 pre code{background:none;padding:0;font-size:1em}
 .lang{display:block;font-family:var(--mono);font-size:.82em;color:var(--ink-3);margin-bottom:8px}
@@ -287,7 +287,7 @@ body.blanked .blank{display:block}
   .scroll{overflow:visible}
   tr,figure,.callout,.check,.sources li,.flow li,.tl-body{break-inside:avoid}
   .plot svg{min-width:0}
-  .flowchart svg{width:auto;max-width:100%}
+  .flowchart svg{width:var(--w);max-width:100%}
 }
 </style>
 </head>
