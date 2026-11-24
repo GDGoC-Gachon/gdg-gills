@@ -98,6 +98,9 @@ def test_markup_in_content_is_escaped(tmp_path):
     (lambda d: d["chapters"][1]["blocks"].append({**CHART, "series": [{"name": "a", "values": [1, -2, 3]}]}), "0 이상"),
     (lambda d: d["chapters"][1]["blocks"].append({**CHART, "series": [CHART["series"][0]] * 5}), "4개까지"),
     (lambda d: d["chapters"][1]["blocks"].append({"type": "diagram", "kind": "flow", "steps": [{"label": "a"}]}), "2개에서 8개"),
+    (lambda d: d["chapters"][1]["blocks"].append({**CHART, "series": [{"name": "a", "values": [1e-320, 0, 0]}]}), "0.000001 이상"),
+    (lambda d: d["chapters"][1]["blocks"].append({**CHART, "series": [{"name": "a", "values": [10 ** 400, 0, 0]}]}), "1,000조 이하"),
+    (lambda d: d["chapters"][1]["blocks"].append({**CHART, "labels": ["가", "가", "다"]}), "항목 이름이 겹친다"),
     (lambda d: d["chapters"][1]["blocks"].append({"type": "diagram", "kind": "tree", "root": {"children": []}}), "root.label"),
     (lambda d: d["chapters"][1]["blocks"].append({"type": "diagram", "kind": "timeline", "items": [{"label": "a"}]}), "when"),
 ])
@@ -161,3 +164,19 @@ def test_diagrams_render_every_node(tmp_path):
         assert word in page
     assert '<li class="done">' in page and '<ol class="flow row"' in page
     assert run("verify.py", out).returncode == 0
+
+
+def test_small_values_and_deep_tree_edges(tmp_path):
+    data = copy.deepcopy(STUDY)
+    leaf = {"label": "넷", "children": []}
+    data["chapters"][1]["blocks"] += [
+        {**CHART, "kind": "line", "highlight": None, "series": [{"name": "가", "values": [0.001, 0.002, -0.0035]}]},
+        {**CHART, "labels": [" 가 ", "나", "다"], "highlight": " 가 ", "series": [{"values": [1234567.89, 2, 3]}]},
+        {"type": "diagram", "kind": "tree", "root": {"label": "하나", "children": [{"label": "둘", "children": [{"label": "셋", "children": [leaf]}]}]}},
+    ]
+    del data["chapters"][1]["blocks"][-3]["highlight"]
+    result, out = build(tmp_path, data)
+    page = out.read_text(encoding="utf-8")
+    assert result.returncode == 0, result.stdout
+    assert "<td>0.001</td>" in page and "<td>-0.0035</td>" in page and "<td>1,234,567.89</td>" in page
+    assert page.count('class="mute"') == 2 and "넷" in page

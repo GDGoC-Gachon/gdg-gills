@@ -167,7 +167,7 @@ td{border-bottom:1px solid var(--line)}
 .bar-label{color:var(--ink-2);word-break:keep-all}
 .bar-group{display:grid;gap:2px;border-left:1px solid var(--line-2);padding:2px 0}
 .bar{display:flex;align-items:center;gap:8px}
-.bar i{flex:none;height:12px;width:calc((100% - 5em) * var(--f));min-width:1px;border-radius:0 4px 4px 0}
+.bar i{flex:none;height:12px;width:calc((100% - var(--pad,5em)) * var(--f));min-width:1px;border-radius:0 4px 4px 0}
 .bar b{font-weight:400;font-size:.9em;color:var(--ink-2);font-variant-numeric:tabular-nums}
 .plot svg{display:block;width:100%;min-width:520px;height:auto;font-family:var(--font)}
 .plot .grid{stroke:var(--line);stroke-width:1}
@@ -271,7 +271,7 @@ body.blanked .blank{display:block}
   .chapter + .chapter{break-before:page}
   .chapter h3{break-after:avoid}
   pre{white-space:pre-wrap}
-  .table .scroll{overflow:visible}
+  .scroll{overflow:visible}
   tr,figure,.callout,.check,.sources li,.flow li,.tl-body{break-inside:avoid}
   .plot svg{min-width:0}
 }

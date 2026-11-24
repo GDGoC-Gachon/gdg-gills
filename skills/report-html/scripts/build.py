@@ -53,10 +53,10 @@ DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
 def fmt(value):
-    """1,284 또는 12.5처럼 쓴다. 소수는 둘째 자리까지."""
+    """1,284 또는 12.5처럼 쓴다. 소수는 여섯째 자리까지 (number()가 그보다 작은 값을 막는다)."""
     if float(value).is_integer():
         return format(int(value), ",")
-    return format(round(float(value), 2), ",.2f").rstrip("0").rstrip(".")
+    return format(float(value), ",.6f").rstrip("0").rstrip(".")
 
 
 def nice_ticks(low, high, target=4):
@@ -262,13 +262,18 @@ class Report:
 
     # ----- 차트와 다이어그램 -----
     def number(self, value, where):
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or value != value or value in (float("inf"), float("-inf")):
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or value != value:
             self.err(where, "숫자여야 한다")
+            return 0
+        if abs(value) > 1e15 or 0 < abs(value) < 1e-6:
+            self.err(where, "0이거나, 크기가 0.000001 이상 1,000조 이하여야 한다")
             return 0
         return value
 
     def chart_data(self, block, where):
         labels = [self.text(v, "%s.labels[%d]" % (where, i)) for i, v in enumerate(self.items(block, where, "labels"))]
+        if len(set(labels)) != len(labels):
+            self.err(where + ".labels", "항목 이름이 겹친다")
         series = []
         raw = self.items(block, where, "series")
         if len(raw) > len(SERIES_LIMIT):
@@ -286,16 +291,15 @@ class Report:
             values = [self.number(v, "%s.values[%d]" % (at, j)) for j, v in enumerate(values)]
             name = self.text(item.get("name"), at + ".name", required=len(raw) > 1)
             series.append((name, values))
-        if len({name for name, _ in series}) != len(series):
+        names = [name for name, _ in series if name]
+        if len(set(names)) != len(names):
             self.err(where + ".series", "계열 이름이 겹친다")
         return labels, series
 
-    def chart_frame(self, block, where, labels, series, body):
+    def chart_frame(self, block, title, unit, labels, series, body):
         """제목, 범례, 그림, 값 표를 한 틀로 묶는다. 값은 표로 전부 남긴다."""
-        title = self.text(block.get("title"), where + ".title")
-        unit = self.text(block.get("unit"), where + ".unit", required=False)
         head = "<figcaption>%s%s</figcaption>" % (
-            self.inline(title, where), '<span class="unit">단위: %s</span>' % html.escape(unit) if unit else "")
+            html.escape(title), '<span class="unit">단위: %s</span>' % html.escape(unit) if unit else "")
         legend = ""
         if len(series) > 1:
             legend = '<ul class="legend %s">%s</ul>' % (block.get("kind"), "".join(
@@ -319,11 +323,12 @@ class Report:
             self.err(where + ".labels", "항목이 2개 이상이어야 한다 (하나면 글로 쓴다)")
         if not labels or not series:
             return ""
-        unit = block.get("unit") if isinstance(block.get("unit"), str) else ""
+        title = self.text(block.get("title"), where + ".title")
+        unit = self.text(block.get("unit"), where + ".unit", required=False)
         draw = self.chart_bar if kind == "bar" else self.chart_line
-        return self.chart_frame(block, where, labels, series, draw(block, where, labels, series, unit))
+        return self.chart_frame(block, title, unit, labels, series, draw(block, where, title, unit, labels, series))
 
-    def chart_bar(self, block, where, labels, series, unit):
+    def chart_bar(self, block, where, title, unit, labels, series):
         if len(labels) > 20:
             self.err(where + ".labels", "막대 차트의 항목은 20개까지다")
         values = [v for _, vs in series for v in vs]
@@ -331,6 +336,8 @@ class Report:
             self.err(where, "막대 차트의 값은 0 이상이어야 한다")
         top = max(values) or 1
         highlight = block.get("highlight")
+        if isinstance(highlight, str):
+            highlight = highlight.strip()
         if highlight is not None and (len(series) > 1 or highlight not in labels):
             self.err(where + ".highlight", "계열이 하나일 때 labels에 있는 항목 하나만 쓸 수 있다")
             highlight = None
@@ -344,9 +351,11 @@ class Report:
                     html.escape(tip, quote=True), tone, max(vs[i], 0) / top, fmt(vs[i])))
             rows.append('<div class="bar-row"><span class="bar-label">%s</span><span class="bar-group">%s</span></div>' % (
                 html.escape(label), "".join(bars)))
-        return '<div class="bars">%s</div>' % "".join(rows)
+        # 값 라벨이 들어갈 폭을 가장 긴 값에 맞춰 비워 둔다
+        pad = 1.2 + 0.62 * max(len(fmt(v)) for v in values)
+        return '<div class="bars" style="--pad:%.1fem">%s</div>' % (pad, "".join(rows))
 
-    def chart_line(self, block, where, labels, series, unit):
+    def chart_line(self, block, where, title, unit, labels, series):
         if len(labels) > 60:
             self.err(where + ".labels", "선 차트의 항목은 60개까지다")
         values = [v for _, vs in series for v in vs]
@@ -363,15 +372,17 @@ class Report:
         def y(v):
             return top + plot_h * (1 - (v - lo) / (hi - lo))
 
-        out = ['<svg viewBox="0 0 %d %d" role="img" aria-label="%s">' % (
-            width, height, html.escape(self.text(block.get("title"), where + ".title", required=False), quote=True))]
+        out = ['<svg viewBox="0 0 %d %d" role="img" aria-label="%s">' % (width, height, html.escape(title, quote=True))]
         for t in ticks:
             out.append('<line class="grid" x1="%d" x2="%d" y1="%.1f" y2="%.1f"/>' % (left, width - right, y(t), y(t)))
             out.append('<text class="tick" x="%d" y="%.1f" text-anchor="end">%s</text>' % (left - 8, y(t) + 4, fmt(t)))
-        step = -(-len(labels) // 8)
+        # 글자 폭을 어림해 라벨이 겹치지 않을 간격으로 건너뛰고, 가장자리에서는 안쪽으로 붙인다
+        widths = [sum(12 if ord(c) > 0x2E7F else 7 for c in label) for label in labels]
+        step = max(1, math.ceil(len(labels) * (max(widths) + 14) / plot_w))
         for i, label in enumerate(labels):
             if i % step == 0:
-                anchor = "start" if i == 0 else ("end" if i == len(labels) - 1 else "middle")
+                half = widths[i] / 2
+                anchor = "start" if x(i) - half < 0 else ("end" if x(i) + half > width else "middle")
                 out.append('<text class="tick" x="%.1f" y="%d" text-anchor="%s">%s</text>' % (
                     x(i), height - 10, anchor, html.escape(label)))
         ends = sorted(y(vs[-1]) for _, vs in series)
@@ -431,7 +442,7 @@ class Report:
             if children is not None:
                 if not isinstance(children, list):
                     self.err(at + ".children", "배열이어야 한다")
-                elif depth >= 4:
+                elif children and depth >= 4:
                     self.err(at + ".children", "계층은 4단계까지다")
                 elif children:
                     inner = "<ul>%s</ul>" % "".join(
