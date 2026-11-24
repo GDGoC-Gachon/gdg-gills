@@ -418,7 +418,7 @@ async function syncStudy(){
         failed++;
       }
     }
-    if(failed) showStudyStatus('자동 저장에 실패했어요. 로컬 실행을 확인하고 새로고침하거나 JSON으로 저장하세요.', true);
+    if(failed) showStudyStatus('풀이 '+failed+'건은 자동 저장에 실패했어요. 로컬 실행을 확인하고 새로고침하거나 JSON으로 저장하세요.', true);
     else if(syncedAttempts.size) showStudyStatus('.study에 저장했어요.', false);
   } finally {
     syncing = false;
