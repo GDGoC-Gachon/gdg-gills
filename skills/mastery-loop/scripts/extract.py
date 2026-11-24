@@ -178,8 +178,26 @@ def extract_epub(path):
 
 # ----- plain text ---------------------------------------------------------- #
 def extract_text_file(path):
-    with open(path, "r", encoding="utf-8", errors="ignore") as f:
-        return f.read(), "plaintext"
+    """Decode strictly. errors="ignore" silently dropped Hangul from CP949 files
+    and turned .docx/.ppt bytes into noise, both reported as ok."""
+    with open(path, "rb") as f:
+        raw = f.read()
+    # UTF-16 is only trusted with a BOM: almost any byte string decodes as UTF-16.
+    if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
+        try:
+            return raw.decode("utf-16"), "plaintext-utf-16"
+        except UnicodeDecodeError:
+            pass
+    elif raw.startswith(b"PK\x03\x04") or b"\x00" in raw[:8192]:
+        raise RuntimeError("binary file, not plain text (e.g. .docx, .ppt). "
+                           "Save it as PDF and extract the PDF instead.")
+    for enc in ("utf-8-sig", "cp949"):
+        try:
+            return raw.decode(enc), f"plaintext-{enc}"
+        except UnicodeDecodeError:
+            continue
+    raise RuntimeError("could not decode as UTF-8, CP949, or UTF-16 text. "
+                       "Save it as UTF-8 text or PDF and try again.")
 
 
 # ----- dispatch ------------------------------------------------------------ #
