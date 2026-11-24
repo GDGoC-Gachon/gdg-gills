@@ -20,7 +20,7 @@
 | 항목 | 현재 구현 | 이 제안 |
 |---|---|---|
 | 관리 단위 | 과목 폴더 하나에 시험 하나 | 작업 폴더 하나에 여러 과목과 시험. 이 문서의 작업 폴더는 과목 폴더들을 묶는 상위 폴더다 |
-| 문서 위치 | 과목 폴더 루트의 `STUDY.md` | `.study/study.md`, `.study/agent.md`, `.study/workspace.json` |
+| 문서 위치 | 과목 폴더 루트의 `STUDY.md` | `.study/study.md`, `.study/workspace.json` |
 | 시험 ID | 과목과 시험명의 해시. 일시와 범위가 바뀌어도 유지되지만, 이름을 고치면 ID가 달라지고 같은 이름의 다른 학기 시험은 한 폴더에 쌓여 읽을 때 `meta`의 일시로 가른다 | `workspace.json`에 등록한 안정적인 `exam_id`. 이름을 고쳐도 유지하고 다른 학기 시험에는 새 ID를 준다 |
 | 시험별 폴더 | `attempts/`, `feedback/` | `banks/<bank-id>/`, `attempts/`, `notes.md` |
 | 로컬 서버 | 스킬의 `serve_study.py`가 HTML 하나를 내보낸다 | `gills study serve`가 대시보드, 풀이 HTML, 저장 API를 함께 내보낸다 |
@@ -42,7 +42,6 @@
 ├── AGENTS.md 또는 CLAUDE.md    # 기존 내용과 gills 관리 블록을 보존하는 연결 지점
 └── .study/
     ├── study.md              # 공부 목표, 사용 가능한 자료 위치, 개인 선호
-    ├── agent.md              # 과목 찾기, 출처 확인, 기록 읽기와 쓰기 규칙
     ├── workspace.json        # 과목과 시험 ID, 이름, 시험일, 범위, 자료 참조
     └── exams/
         └── <exam-id>/
@@ -55,9 +54,9 @@
             └── notes.md      # 근거가 생기면 남기는 짧은 학습 메모
 ```
 
-`study.md`는 사람이 수정하는 공부 맥락이다. 시험일과 범위처럼 대시보드와 스킬이 공통으로 읽는 구조화 값은 `workspace.json`에 한 번만 기록한다. `agent.md`에는 작업 규칙만 둔다. `g-setup`은 과목 폴더 루트의 기존 `STUDY.md`와 `agent.md`를 발견하면 내용을 확인해 시험 레코드로 등록하고 원본 파일을 보존한다. 재실행 시 동일 시험을 찾아 확인된 변경만 반영한다.
+`study.md`는 사람이 수정하는 공부 맥락이다. 시험일과 범위처럼 대시보드와 스킬이 공통으로 읽는 구조화 값은 `workspace.json`에 한 번만 기록한다. `g-setup`은 과목 폴더 루트의 기존 `STUDY.md`를 발견하면 내용을 확인해 시험 레코드로 등록하고 원본 파일을 보존한다. 재실행 시 동일 시험을 찾아 확인된 변경만 반영한다.
 
-`.study/agent.md`는 앱의 문서 경로로 정하고, 기존 루트 지침의 학습 작업 안내와 gills 스킬에서 명시적으로 참조한다. 그래야 이미 `CLAUDE.md`나 `AGENTS.md`가 있는 폴더에서도 기존 로딩 규칙과 함께 쓸 수 있다. [Codex 프로젝트 지침](https://developers.openai.com/codex/guides/agents-md), [Claude Code 프로젝트 지침](https://code.claude.com/docs/en/memory), [gills 지침 관리 코드](../src/gills/context.py)
+과목 찾기, 출처 확인, 기록 읽기와 쓰기 규칙은 별도 지침 파일에 두지 않고 그 규칙을 쓰는 스킬의 `SKILL.md`에 직접 적는다. gills 도구와 스킬이 서로 의존하지 않아야 하기 때문이다. 관리 블록은 설치된 스킬의 목록만 알리고, 스킬 폴더만 따로 가져가도 같은 규칙으로 동작한다. [PR #45의 리뷰](https://github.com/GDGoC-Gachon/gdg-gills/pull/45#issuecomment-7105911237), [gills 지침 관리 코드](../src/gills/context.py)
 
 시험 이름을 고쳐도 `exam_id`는 유지하고, 같은 이름의 다른 학기 시험에는 새 ID를 준다. 재출제마다 `bank_id`를 새로 만들고 이전 버전을 보존한다. 풀이 한 번의 `attempt_id`, 완료 시각, 시험과 세트 ID, 풀이 모드, 주제별 정답 개수, 오답과 미응답, 출처를 기록한다. 재전송한 같은 `attempt_id`는 한 건으로 저장한다. 개념을 이해했다는 기록에는 무엇을 설명하거나 풀었는지 근거를 `notes.md`에 한두 문장으로 남긴다.
 
