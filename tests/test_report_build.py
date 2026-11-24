@@ -155,7 +155,7 @@ def test_chart_keeps_every_value_and_scales_bars(tmp_path):
     assert result.returncode == 0, result.stdout
     assert page.count("<td>1,284</td>") == 2 and "<td>12.5</td>" in page and "<td>-5</td>" in page
     assert 'class="s1" style="--f:1.0000"' in page and page.count('class="mute"') == 2
-    assert page.count('<polyline class="line') == 2 and '<ul class="legend line">' in page
+    assert page.count('<polyline class="line') == 2 and '<ul class="legend for-line">' in page
     assert run("verify.py", out).returncode == 0
 
 
@@ -202,3 +202,47 @@ def test_flowchart_draws_every_node_and_edge_including_loops(tmp_path):
     assert 'id="fc1"' in page and 'id="fc2"' in page and "url(#fc2)" in page
     assert "다시&gt; 입력한다 다음 비밀번호가 맞나?" in page
     assert run("verify.py", out).returncode == 0
+
+
+def test_flowchart_starts_at_start_node_and_separates_branch_labels(tmp_path):
+    data = copy.deepcopy(STUDY)
+    shuffled = {**FLOWCHART, "nodes": FLOWCHART["nodes"][::-1]}
+    three = {"type": "diagram", "kind": "flowchart", "nodes": [
+        {"id": "q", "label": "어느 쪽?", "shape": "decision"}, {"id": "a", "label": "가"}, {"id": "b", "label": "나"}, {"id": "c", "label": "다"}],
+        "edges": [{"from": "q", "to": "a", "label": "하나"}, {"from": "q", "to": "b", "label": "둘"}, {"from": "q", "to": "c", "label": "셋"}]}
+    data["chapters"][1]["blocks"] += [FLOWCHART, shuffled, three,
+                                      {**CHART, "kind": "line", "series": [{"name": "가", "values": [0, 0, 0]}]}]
+    result, out = build(tmp_path, data)
+    page = out.read_text(encoding="utf-8")
+    assert result.returncode == 0, result.stdout
+    import re
+    charts = re.findall(r'<div class="flowchart.*?</svg>', page, re.S)
+    rects = [re.findall(r'<rect class="node (\w+)" x="[\d.]+" y="([\d.]+)"', c) for c in charts]
+    assert all(min(r, key=lambda t: float(t[1]))[0] == "start" for r in rects[:2])
+    spots = re.findall(r'<text class="edge-label" x="([\d.-]+)" y="([\d.-]+)"', charts[2])
+    assert len(set(spots)) == 3
+    assert ">-1<" not in page.split('class="plot')[-1].split("</svg>")[0]
+
+
+@pytest.mark.parametrize("name", ["research", "study"])
+def test_qa_fixtures_build_and_verify(tmp_path, name):
+    out = tmp_path / "out.html"
+    result = run("build.py", SKILL / "assets" / "qa" / (name + ".json"), out)
+    assert result.returncode == 0, result.stdout
+    assert run("verify.py", out).returncode == 0
+
+
+def test_start_node_stays_on_top_when_a_loop_returns_to_it(tmp_path):
+    data = copy.deepcopy(STUDY)
+    data["chapters"][1]["blocks"].append({"type": "diagram", "kind": "flowchart", "nodes": [
+        {"id": "x", "label": "다른 입구"}, {"id": "s", "label": "시작", "shape": "start"}, {"id": "a", "label": "가"}, {"id": "b", "label": "나"}],
+        "edges": [{"from": "s", "to": "a"}, {"from": "a", "to": "b"}, {"from": "b", "to": "s"}, {"from": "x", "to": "b"}]})
+    data["chapters"][1]["blocks"].append({**CHART, "kind": "line", "series": [{"name": "가", "values": [0.000001, 0.000005, 0.000009]}]})
+    result, out = build(tmp_path, data)
+    page = out.read_text(encoding="utf-8")
+    assert result.returncode == 0, result.stdout
+    import re
+    ys = {kind: float(y) for kind, y in re.findall(r'<rect class="node (\w+)" x="[\d.]+" y="([\d.]+)"', page)}
+    assert ys["start"] == 0.0
+    ticks = re.findall(r'<text class="tick" x="\d+" y="[\d.]+" text-anchor="end">([^<]+)</text>', page)
+    assert len(set(ticks)) == len(ticks) and "0.000003" not in ticks

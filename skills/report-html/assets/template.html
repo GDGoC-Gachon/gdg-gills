@@ -35,7 +35,7 @@ button{font:inherit;color:inherit;cursor:pointer;border:none;background:none;pad
 a{color:inherit;text-decoration-color:var(--accent);text-decoration-thickness:2px;text-underline-offset:4px}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
 h1:focus,h2:focus{outline:none}
-kbd{font-family:var(--mono);font-size:.78em;border:1px solid currentColor;border-radius:4px;padding:0 5px;opacity:.6}
+kbd{font-family:var(--mono);font-size:max(.78em,11px);border:1px solid currentColor;border-radius:4px;padding:0 5px;opacity:.6}
 .skip{position:absolute;left:-9999px;top:0;background:var(--ink);color:var(--bg);padding:8px 14px;z-index:50}
 .skip:focus{left:0}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
@@ -86,11 +86,11 @@ main{padding:72px clamp(24px,6vw,88px) 96px;min-width:0}
 .chapter li{margin:.3em 0;padding-left:.2em}
 .chapter ul > li::marker{color:var(--line-2)}
 .chapter ol > li::marker{font-family:var(--mono);font-size:.86em;color:var(--ink-3)}
-code{font-family:var(--mono);font-size:.88em;background:var(--soft);padding:2px 6px;border-radius:4px}
+code{font-family:var(--mono);font-size:.88em;background:var(--soft);padding:2px 6px;border-radius:4px;overflow-wrap:break-word}
 pre{margin:0 0 1.4em;background:var(--soft);border-radius:var(--r);padding:16px 18px;overflow-x:auto;font-size:.88em;line-height:1.65}
 pre code{background:none;padding:0;font-size:1em}
 .lang{display:block;font-family:var(--mono);font-size:.82em;color:var(--ink-3);margin-bottom:8px}
-sup.cite{font-size:.7em;line-height:0}
+sup.cite{font-size:max(.7em,11px);line-height:0}
 sup.cite a{text-decoration:none;font-family:var(--mono);color:var(--ink-2);padding:0 1px}
 sup.cite a:hover{color:var(--ink)}
 
@@ -127,8 +127,8 @@ th{padding-top:0;padding-bottom:8px;font-size:.84em;font-weight:700;color:var(--
 td{border-bottom:1px solid var(--line)}
 .terms{margin:0 0 1.6em;border-top:1px solid var(--line)}
 .terms div{display:grid;grid-template-columns:minmax(110px,24%) 1fr;gap:4px 24px;padding:11px 0;border-bottom:1px solid var(--line)}
-.terms dt{font-weight:700}
-.terms dd{margin:0;color:var(--ink-2)}
+.terms dt{font-weight:700;min-width:0;overflow-wrap:anywhere}
+.terms dd{margin:0;min-width:0;color:var(--ink-2);overflow-wrap:anywhere}
 .checks{margin:0 0 1.6em;border-top:1px solid var(--line)}
 .check{border-bottom:1px solid var(--line)}
 .check summary{cursor:pointer;padding:14px 0;font-weight:600;list-style:none;display:flex;gap:14px;align-items:baseline}
@@ -159,7 +159,7 @@ td{border-bottom:1px solid var(--line)}
 .chapter .legend{display:flex;flex-wrap:wrap;gap:4px 18px;margin:0 0 12px;padding:0;list-style:none;font-size:.84em;color:var(--ink-2)}
 .chapter .legend li{display:flex;align-items:center;gap:7px;margin:0;padding:0}
 .legend i{width:14px;height:2px;border-radius:1px}
-.legend.bar i{width:10px;height:10px;border-radius:2px}
+.legend.for-bar i{width:10px;height:10px;border-radius:2px}
 .s1{--c:var(--c1)}.s2{--c:var(--c2)}.s3{--c:var(--c3)}.s4{--c:var(--c4)}.mute{--c:var(--line-2)}
 .legend i,.bar i{background:var(--c)}
 .bars{display:grid;gap:10px}
@@ -169,18 +169,19 @@ td{border-bottom:1px solid var(--line)}
 .bar{display:flex;align-items:center;gap:8px}
 .bar i{flex:none;height:12px;width:calc((100% - var(--pad,5em)) * var(--f));min-width:1px;border-radius:0 4px 4px 0}
 .bar b{font-weight:400;font-size:.9em;color:var(--ink-2);font-variant-numeric:tabular-nums}
-.plot svg{display:block;width:100%;min-width:520px;height:auto;font-family:var(--font)}
+/* 좁은 화면에서 눈금 글자가 11px 아래로 줄지 않게 폭을 지키고 옆으로 민다 */
+.plot svg{display:block;width:100%;min-width:680px;height:auto;font-family:var(--font)}
 .plot .grid{stroke:var(--line);stroke-width:1}
 .plot .tick{fill:var(--ink-3);font-size:12px;font-variant-numeric:tabular-nums}
 .plot .line{fill:none;stroke:var(--c);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
 .plot .pt{fill:var(--c);stroke:var(--bg);stroke-width:2;opacity:0}
 .plot .pt.end,.plot .pt:hover{opacity:1}
 .plot .end-label{fill:var(--ink-2);font-size:12px;font-variant-numeric:tabular-nums}
-.data{margin-top:12px;font-size:.92em}
-.data summary{cursor:pointer;width:max-content;font-size:.86em;color:var(--ink-3);list-style:none}
+.data{margin-top:2px;font-size:.92em}
+.data summary{cursor:pointer;width:max-content;padding:10px 0;font-size:.86em;color:var(--ink-3);list-style:none}
 .data summary::-webkit-details-marker{display:none}
 .data summary:hover{color:var(--ink)}
-.data[open] summary{margin-bottom:12px}
+.data[open] summary{margin-bottom:2px}
 
 .chapter .flow,.chapter .timeline,.chapter .tree,.chapter .tree ul{list-style:none;margin:0;padding:0}
 .chapter .flow li,.chapter .timeline li,.chapter .tree li{margin:0;padding:0}
@@ -262,6 +263,9 @@ body.blanked .blank{display:block}
   .chapter h2{font-size:1.7em}
   .terms div{grid-template-columns:1fr}
   .chapter h3,.chapter .sources li{scroll-margin-top:64px}
+  .toc > li > a{padding:12px}
+  .toc .sub a{padding:9px 12px}
+  .side-foot button,.side-foot .wide,.present-bar button{min-height:44px}
   body.present{--scale:1.12}
   body.present main{padding:28px 24px 110px}
 }
@@ -283,7 +287,7 @@ body.blanked .blank{display:block}
   .scroll{overflow:visible}
   tr,figure,.callout,.check,.sources li,.flow li,.tl-body{break-inside:avoid}
   .plot svg{min-width:0}
-  .flowchart svg{width:auto;max-width:100%}
+  .flowchart svg{width:var(--w);max-width:100%}
 }
 </style>
 </head>

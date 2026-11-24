@@ -1,0 +1,113 @@
+{
+ "kind": "study",
+ "title": "점검용 공부 정리",
+ "authors": [
+  "점검"
+ ],
+ "date": "2026-11-24",
+ "summary": "공부 정리 종류의 챕터 구성을 확인한다.",
+ "chapters": [
+  {
+   "role": "scope",
+   "blocks": [
+    {
+     "type": "text",
+     "text": "범위.[^w]"
+    }
+   ]
+  },
+  {
+   "role": "concepts",
+   "title": "개념 하나",
+   "blocks": [
+    {
+     "type": "callout",
+     "text": "핵심."
+    },
+    {
+     "type": "terms",
+     "items": [
+      {
+       "term": "용어",
+       "desc": "뜻"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "role": "concepts",
+   "title": "개념 둘",
+   "blocks": [
+    {
+     "type": "heading",
+     "text": "소제목"
+    },
+    {
+     "type": "text",
+     "text": "내용."
+    }
+   ]
+  },
+  {
+   "role": "examples",
+   "blocks": [
+    {
+     "type": "list",
+     "ordered": true,
+     "items": [
+      "하나",
+      "둘"
+     ]
+    }
+   ]
+  },
+  {
+   "role": "pitfalls",
+   "blocks": [
+    {
+     "type": "callout",
+     "tone": "warn",
+     "text": "주의."
+    }
+   ]
+  },
+  {
+   "role": "check",
+   "blocks": [
+    {
+     "type": "check",
+     "items": [
+      {
+       "q": "질문 1?",
+       "a": "답 1."
+      },
+      {
+       "q": "질문 2?",
+       "a": "답 2."
+      },
+      {
+       "q": "질문 3?",
+       "a": "답 3."
+      },
+      {
+       "q": "질문 4?",
+       "a": "답 4."
+      },
+      {
+       "q": "질문 5?",
+       "a": "답 5."
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "sources": [
+  {
+   "id": "w",
+   "title": "학습 자료",
+   "note": "3쪽"
+  }
+ ]
+}
