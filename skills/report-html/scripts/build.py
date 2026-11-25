@@ -107,8 +107,6 @@ class Report:
         self.errors.append("%s: %s" % (where, message))
 
     def text(self, value, where, required=True):
-        if isinstance(value, str) and "\ufffd" in value:
-            self.err(where, "깨진 글자(U+FFFD)가 들어 있다. 원래 글자로 고친다")
         if isinstance(value, str) and value.strip():
             return value.strip()
         if required or value not in (None, ""):
@@ -887,9 +885,15 @@ def main():
     src, out = sys.argv[1], sys.argv[2]
     try:
         with open(src, encoding="utf-8-sig") as f:
-            data = json.load(f)
+            raw = f.read()
+        data = json.loads(raw)
     except (OSError, UnicodeDecodeError, ValueError) as e:
         sys.exit("report.json을 읽지 못했다: %s" % e)
+    if "\ufffd" in raw:
+        at = raw.index("\ufffd")
+        print("ERRORS:\n - report.json에 깨진 글자(U+FFFD)가 %d개 있다. 원래 글자로 고친다. 처음 나온 곳: %r"
+              % (raw.count("\ufffd"), raw[max(0, at - 12):at + 6]))
+        sys.exit(1)
 
     report = Report(data, os.path.dirname(os.path.abspath(src)))
     parts = report.render()

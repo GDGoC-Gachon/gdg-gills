@@ -11,11 +11,26 @@ import sys
 import tempfile
 
 
-# UTF-8 글을 다른 인코딩으로 잘못 읽었다 다시 저장하면 남는 꼴: "ì•ˆ", "ë…•", "Ã©"
-MOJIBAKE = re.compile("[\u00c2-\u00f4][\u0080-\u00bf\u2018-\u203a\u02c6\u02dc\u0152\u0153\u0160\u0161\u0178\u017d\u017e\u0192]")
+STRIP_SCRIPTS = (r"(<script\b[^>]*>).*?(</script>)", r"\1\2")
 
 
-def read_utf8(path, errs):
+def misread(run):
+    """UTF-8 글을 CP949나 CP1252로 잘못 읽은 꼴이면 원래 글을 돌려준다. 되돌렸을 때 말이 되는 것만 센다."""
+    try:
+        fixed = run.encode("cp949").decode("utf-8")
+        if any("\uac00" <= c <= "\ud7a3" for c in fixed):
+            return fixed
+    except UnicodeError:
+        pass
+    try:
+        raw = b"".join(bytes([ord(c)]) if ord(c) < 256 else c.encode("cp1252") for c in run)
+        fixed = raw.decode("utf-8")
+    except UnicodeError:
+        return ""
+    return fixed if any("\uac00" <= c <= "\ud7a3" or "\u00c0" <= c <= "\u00ff" for c in fixed) else ""
+
+
+def read_utf8(path, errs, bom_ok=False):
     """(글, UTF-8로 읽혔는지)를 돌려준다. 읽지 못하면 errs에 적는다."""
     name = path.replace("\\", "/").split("/")[-1]
     try:
@@ -25,7 +40,8 @@ def read_utf8(path, errs):
         errs.append("%s: 읽지 못했다 (%s)" % (name, e))
         return "", False
     if raw.startswith(b"\xef\xbb\xbf"):
-        errs.append("%s: 파일 맨 앞에 BOM이 있다. BOM 없는 UTF-8로 저장한다" % name)
+        if not bom_ok:
+            errs.append("%s: 파일 맨 앞에 BOM이 있다. BOM 없는 UTF-8로 저장한다" % name)
         raw = raw[3:]
     try:
         text = raw.decode("utf-8")
@@ -39,10 +55,9 @@ def broken_text(name, text, errs):
     if "\ufffd" in text:
         at = text.index("\ufffd")
         errs.append("%s: 깨진 글자(U+FFFD)가 %d개 있다. 처음 나온 곳: %r" % (name, text.count("\ufffd"), text[max(0, at - 12):at + 6]))
-    hits = MOJIBAKE.findall(text)
+    hits = [(run, fixed) for run, fixed in ((r, misread(r)) for r in re.findall(r"[^\x00-\x7f]{2,}", text)) if fixed]
     if len(hits) >= 3:
-        at = MOJIBAKE.search(text).start()
-        errs.append("%s: 인코딩이 꼬인 흔적이 %d곳 있다. 처음 나온 곳: %r" % (name, len(hits), text[max(0, at - 8):at + 12]))
+        errs.append("%s: 인코딩이 꼬인 흔적이 %d곳 있다. 예: %r (원래 글자: %r)" % (name, len(hits), hits[0][0][:12], hits[0][1][:12]))
 
 
 def main():
@@ -51,12 +66,13 @@ def main():
         sys.exit(2)
     errs = []
     h, decoded = read_utf8(sys.argv[1], errs)
-    if decoded:  # 내장한 스크립트 안의 글자는 검사에서 뺀다
-        broken_text("HTML", re.sub(r"(<script\b[^>]*>).*?(</script>)", r"\1\2", h, flags=re.S), errs)
+    body = re.sub(*STRIP_SCRIPTS, h, flags=re.S)  # 내장한 스크립트 안의 글자는 검사에서 뺀다
+    if decoded:
+        broken_text("HTML", body, errs)
     if not re.search(r'<meta charset="utf-8">', h[:2000], re.I):
         errs.append("HTML: 앞부분에 <meta charset=\"utf-8\">이 없다")
     if len(sys.argv) == 3:
-        source, decoded = read_utf8(sys.argv[2], errs)
+        source, decoded = read_utf8(sys.argv[2], errs, bom_ok=True)  # build.py도 BOM을 받는다
         if decoded:
             broken_text("report.json", source, errs)
     encoding_ok = not errs
@@ -88,7 +104,7 @@ def main():
         errs.append("챕터 id가 중복된다")
 
     # 내장한 스크립트(Mermaid) 안의 글자를 문서의 태그로 잘못 세지 않게 스크립트 내용은 빼고 본다
-    h_full, h = h, re.sub(r"(<script\b[^>]*>).*?(</script>)", r"\1\2", h, flags=re.S)
+    h_full, h = h, body
     ids = set(re.findall(r'\sid="([^"]+)"', h))
     dangling = sorted({t for t in re.findall(r'href="#([^"]+)"', h) if t not in ids})
     if dangling:
