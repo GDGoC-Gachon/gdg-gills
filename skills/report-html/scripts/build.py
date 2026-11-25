@@ -107,6 +107,8 @@ class Report:
         self.errors.append("%s: %s" % (where, message))
 
     def text(self, value, where, required=True):
+        if isinstance(value, str) and "\ufffd" in value:
+            self.err(where, "깨진 글자(U+FFFD)가 들어 있다. 원래 글자로 고친다")
         if isinstance(value, str) and value.strip():
             return value.strip()
         if required or value not in (None, ""):
