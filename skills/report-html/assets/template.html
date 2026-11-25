@@ -219,7 +219,7 @@ td{border-bottom:1px solid var(--line)}
 .mm{margin:0}
 .mm svg{display:block;width:calc(var(--mw) * var(--scale));max-width:none;height:auto}
 .js pre.mermaid{margin:0;padding:0;background:none;color:transparent;font-size:0;line-height:0;overflow:visible}
-html:not(.js) pre.mermaid,.mm-failed pre.mermaid:not([data-processed]){display:none}
+html:not(.js) pre.mermaid,.mm.failed pre.mermaid{display:none}
 /* 그리는 동안에는 숨은 챕터도 폭을 가져야 Mermaid가 글자를 잴 수 있다 */
 .js.mm-measure .chapter:not(.active){display:block;height:0;overflow:hidden;visibility:hidden}
 .mm-text{margin:0;padding-left:1.4em;color:var(--ink-2)}
@@ -498,26 +498,34 @@ body.blanked .blank{display:block}
     root.classList.add('mm-measure');
     try {
       mermaid.initialize({
-        startOnLoad: false, securityLevel: 'strict', theme: 'base', look: 'classic',
+        startOnLoad: false, securityLevel: 'strict', suppressErrorRendering: true, theme: 'base', look: 'classic',
         themeVariables: { fontFamily: getComputedStyle(body).fontFamily, fontSize: '14px', primaryColor: '#ffffff',
           primaryBorderColor: '#C8C8C8', primaryTextColor: '#1E1E1E', lineColor: '#767676', noteBkgColor: '#F0F0F0', noteBorderColor: '#F0F0F0' },
         flowchart: { curve: 'basis', nodeSpacing: 44, rankSpacing: 52, padding: 14, wrappingWidth: 210, useMaxWidth: false, htmlLabels: true, subGraphTitleMargin: { top: 6, bottom: 14 } },
         sequence: { useMaxWidth: false, mirrorActors: false, actorMargin: 56, messageMargin: 38, boxMargin: 6, boxTextMargin: 6, noteMargin: 10, height: 44, width: 140 },
         themeCSS: MM_CSS
       });
-      ready = mermaid.run({ querySelector: 'pre.mermaid' });
-    } catch (err) { ready = Promise.reject(err); }
-    ready = ready.then(function () {
-      [].forEach.call(document.querySelectorAll('.mm svg'), function (svg) {
-        var box = svg.viewBox.baseVal;
-        svg.style.setProperty('--mw', (box && box.width ? box.width : svg.getBoundingClientRect().width) + 'px');
-        svg.removeAttribute('width'); svg.removeAttribute('height'); svg.style.maxWidth = '';
+      // 하나씩 그려서, 하나가 실패해도 나머지는 그리고 크기를 맞춘다
+      [].forEach.call(document.querySelectorAll('pre.mermaid'), function (pre) {
+        ready = ready.then(function () { return mermaid.run({ nodes: [pre] }); }).then(function () {
+          var svg = pre.querySelector('svg'), box = svg && svg.viewBox.baseVal;
+          if (!svg) throw new Error('no svg');
+          svg.style.setProperty('--mw', (box && box.width ? box.width : svg.getBoundingClientRect().width) + 'px');
+          svg.removeAttribute('width'); svg.removeAttribute('height'); svg.style.maxWidth = '';
+        }).catch(function () {
+          // 그리지 못한 그림은 숨기고 글 목록을 펼쳐 내용이라도 보이게 한다
+          var figure = pre.closest('figure'), text = figure && figure.querySelector('details');
+          root.classList.add('mm-failed');
+          pre.parentNode.classList.add('failed');
+          if (text) text.open = true;
+        });
       });
-    }, function () {
-      // 그리지 못하면 글 목록을 펼쳐 내용이라도 보이게 한다
-      root.classList.add('mm-failed');
-      [].forEach.call(document.querySelectorAll('.mm ~ details'), function (d) { d.open = true; });
-    }).then(function () { root.classList.remove('mm-measure'); root.classList.add('mm-ready'); });
+    } catch (err) { root.classList.add('mm-failed'); }
+    ready = ready.then(function () {
+      root.classList.remove('mm-measure'); root.classList.add('mm-ready');
+      // 그림이 들어가며 아래 내용이 밀렸으니, 주소가 가리키던 곳으로 다시 간다
+      if (location.hash && !/^#ch-\d+$/.test(location.hash)) go(location.hash);
+    });
   } else {
     root.classList.add('mm-ready');
   }

@@ -228,6 +228,7 @@ def test_mermaid_source_is_generated_from_nodes_and_edges(tmp_path):
     assert seq.splitlines()[:3] == ["sequenceDiagram", "  participant p0 as 화면", "  participant p1 as 서버"]
     assert "  p0->>p1: 요청#58; 값#59; 포함" in seq and "  p1-->>p0: 응답" in seq and "  Note over p0,p1: 끝" in seq
     assert "다시&gt; 입력한다 다음 비밀번호가 맞나?" in page and "화면가 서버에게" in page
+    assert page.count('role="img" aria-label="로그인"') == 1 and 'aria-label="시퀀스 다이어그램"' in page
     assert run("verify.py", out).returncode == 0
 
 
@@ -250,10 +251,42 @@ def test_mermaid_is_embedded_only_when_a_diagram_needs_it(tmp_path):
     ({**SEQUENCE, "messages": [{"from": "a", "to": "c", "text": "x"}]}, "participants에 있는 id"),
     ({**SEQUENCE, "messages": [{"kind": "note", "over": ["a", "b", "a"], "text": "x"}]}, "한두 개"),
     ({**FLOWCHART, "kind": "mindmap"}, "flow, flowchart, component, sequence, tree, timeline"),
+    ({**COMPONENT, "edges": [{"from": "u", "to": "a", "dashed": "false"}]}, "true 또는 false"),
+    ({**SEQUENCE, "numbered": "no"}, "numbered"),
+    ({**COMPONENT, "groups": COMPONENT["groups"] + [{"id": "empty", "label": "빈 묶음"}]}, "하나 이상 들어 있어야"),
+    ({**COMPONENT, "groups": [{"id": "app", "label": "가" * 31}, COMPONENT["groups"][1]]}, "30자까지"),
 ])
 def test_invalid_mermaid_diagrams_are_rejected(tmp_path, block, message):
     data = copy.deepcopy(STUDY)
     data["chapters"][1]["blocks"].append(block)
     result, out = build(tmp_path, data)
     assert result.returncode == 1 and message in result.stdout and not out.exists()
+
+
+def test_text_that_looks_like_mermaid_syntax_stays_literal(tmp_path):
+    data = copy.deepcopy(STUDY)
+    risky = {**SEQUENCE, "participants": [{"id": "a", "label": "진행 100%% 완료"}, {"id": "b", "label": "A & B"}],
+             "messages": [{"from": "a", "to": "b", "text": "%%{init: {}}%% &lt;b&gt;"}]}
+    data["chapters"][1]["blocks"].append(risky)
+    result, out = build(tmp_path, data)
+    assert result.returncode == 0, result.stdout
+    src = mermaid_sources(out.read_text(encoding="utf-8"))[0]
+    assert "%%" not in src and "&" not in src
+    assert "participant p0 as 진행 100#37;#37; 완료" in src and "participant p1 as A #38; B" in src
+
+
+def test_line_chart_axis_for_flat_and_tiny_values(tmp_path):
+    import re
+    data = copy.deepcopy(STUDY)
+    data["chapters"][1]["blocks"] += [
+        {**CHART, "kind": "line", "series": [{"name": "가", "values": [0, 0, 0]}]},
+        {**CHART, "kind": "line", "series": [{"name": "가", "values": [0.000001, 0.000005, 0.000009]}]},
+    ]
+    result, out = build(tmp_path, data)
+    page = out.read_text(encoding="utf-8")
+    assert result.returncode == 0, result.stdout
+    flat, tiny = [re.findall(r'<text class="tick" x="\d+" y="[\d.]+" text-anchor="end">([^<]+)</text>', svg)
+                  for svg in re.findall(r'<div class="plot.*?</svg>', page, re.S)]
+    assert "-1" not in flat and min(float(t) for t in flat) == 0
+    assert len(set(tiny)) == len(tiny) and "0.000003" not in tiny
 

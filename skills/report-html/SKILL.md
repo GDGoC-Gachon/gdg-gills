@@ -12,7 +12,7 @@ description: 조사한 내용, 팀 프로젝트 진행 상황, 공부한 내용�
 - `assets/template.html`: 틀. `scripts/build.py`가 내용을 넣는다.
 - `assets/example-report.json`, `assets/example.html`: 팀 프로젝트 예시와 그 결과물. 형식이 헷갈리면 이걸 본다.
 - `scripts/build.py`: `report.json` → HTML. `scripts/verify.py`: 정적 검증. 둘 다 Python 표준 라이브러리만 쓴다. `scripts/qa.py`: Playwright 화면 검증(선택).
-- `assets/qa/`: `qa.py`가 쓰는 점검용 문서. 모든 블록과 큰 입력이 들어 있다.
+- `assets/qa/`: `qa.py`가 쓰는 점검용 문서. 모든 블록과 큰 입력이 들어 있다. 순서도, 컴포넌트, 시퀀스의 쓰는 법은 `assets/qa/research.json`에서 볼 수 있다(예시 문서에는 파일이 커지지 않게 넣지 않았다).
 - `assets/vendor/`: 문서에 내장하는 Mermaid(12.3.0, MIT)와 그 라이선스. 순서도류를 그릴 때만 들어간다.
 - `references/report-schema.md`: 문서 종류별 챕터 구성, 블록, 출처 형식. `references/design-tokens.md`: 색과 글꼴 토큰, 출처.
 

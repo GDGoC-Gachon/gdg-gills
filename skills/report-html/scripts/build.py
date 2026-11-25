@@ -85,7 +85,8 @@ def text_width(text, size):
     return sum(size if ord(c) > 0x2E7F else size * 0.56 for c in text)
 
 
-MM_CODES = str.maketrans({"#": "#35;", '"': "#quot;", "<": "#lt;", ">": "#gt;", ";": "#59;", ":": "#58;", "|": "#124;", "`": "#96;"})
+MM_CODES = str.maketrans({"#": "#35;", '"': "#quot;", "<": "#lt;", ">": "#gt;", ";": "#59;", ":": "#58;", "|": "#124;", "`": "#96;",
+                          "%": "#37;", "&": "#38;"})
 
 
 def mm_text(text):
@@ -456,13 +457,13 @@ class Report:
         return '<ol class="flow%s" style="--n:%d">%s</ol>' % (" row" if len(steps) <= 5 else "", len(steps), "".join(rows))
 
     # ----- Mermaid로 그리는 다이어그램: 여기서는 문법만 만들고 배치는 Mermaid가 한다 -----
-    def mermaid(self, source, text_items):
+    def mermaid(self, source, text_items, name):
         self.uses_mermaid = True
         listing = "".join("<li>%s</li>" % t for t in text_items)
-        return ('<div class="mm scroll" tabindex="0"><pre class="mermaid">%s</pre></div>'
+        return ('<div class="mm scroll" tabindex="0" role="img" aria-label="%s"><pre class="mermaid">%s</pre></div>'
                 '<noscript><ol class="mm-text">%s</ol></noscript>'
                 '<details class="data"><summary>글로 보기</summary><ol>%s</ol></details>') % (
-            html.escape("\n".join(source)), listing, listing)
+            html.escape(name, quote=True), html.escape("\n".join(source)), listing, listing)
 
     def graph_parts(self, block, where, shapes, default_shape, node_limit):
         """nodes와 edges를 검증해 (id -> (번호, 모양, 이름, 원본)), 순서, 화살표 목록으로 돌려준다."""
@@ -505,8 +506,13 @@ class Report:
             label = self.text(item.get("label"), at + ".label", required=nodes[u][1] == "decision")
             if len(label) > 16:
                 self.err(at + ".label", "16자까지다")
-            edges.append((u, v, label, bool(item.get("dashed"))))
+            edges.append((u, v, label, self.flag(item.get("dashed"), at + ".dashed")))
         return nodes, order, edges
+
+    def flag(self, value, where):
+        if value not in (None, True, False):
+            self.err(where, "true 또는 false여야 한다")
+        return value is True
 
     def direction(self, block, where, default):
         value = block.get("direction", default)
@@ -541,7 +547,7 @@ class Report:
         for nid in order:
             key, shape, label, _ = nodes[nid]
             lines.append("  " + key + MM_SHAPES[shape] % mm_text(label))
-        return self.mermaid(lines + self.edge_lines(nodes, edges), self.edge_texts(nodes, edges))
+        return self.mermaid(lines + self.edge_lines(nodes, edges), self.edge_texts(nodes, edges), title or "순서도")
 
     def diagram_component(self, block, where, title):
         before = len(self.errors)
@@ -557,7 +563,10 @@ class Report:
             if not isinstance(gid, str) or not SOURCE_ID.match(gid) or gid in groups or gid in nodes:
                 self.err(at + ".id", "노드나 다른 묶음과 겹치지 않는 영문, 숫자, -, _ 문자열이어야 한다")
                 continue
-            groups[gid] = ("g%d" % len(group_order), self.text(item.get("label"), at + ".label"), item.get("parent"))
+            label = self.text(item.get("label"), at + ".label")
+            if len(label) > 30:
+                self.err(at + ".label", "30자까지다")
+            groups[gid] = ("g%d" % len(group_order), label, item.get("parent"))
             group_order.append(gid)
         for gid in group_order:  # 묶음 안의 묶음은 3단계까지
             depth, cur, seen = 1, groups[gid][2], {gid}
@@ -575,6 +584,9 @@ class Report:
             if group is not None and not self.one_of(group, groups):
                 self.err("%s.nodes(%s).group" % (where, nid), "groups에 있는 id여야 한다")
             member[nid] = group if self.one_of(group, groups) else None
+        for gid in group_order:
+            if not any(member[n] == gid for n in order) and not any(groups[g][2] == gid for g in group_order):
+                self.err("%s.groups(%s)" % (where, gid), "묶음에는 노드나 다른 묶음이 하나 이상 들어 있어야 한다")
         direction = self.direction(block, where, "LR")
         if len(self.errors) > before:
             return ""
@@ -596,7 +608,7 @@ class Report:
         texts = ["%s: %s" % (html.escape(groups[g][1]), ", ".join(html.escape(nodes[n][2]) for n in order if member[n] == g) or "비어 있음")
                  for g in group_order]
         lines = ["flowchart " + direction] + emit(None, "  ") + self.edge_lines(nodes, edges)
-        return self.mermaid(lines, texts + self.edge_texts(nodes, edges))
+        return self.mermaid(lines, texts + self.edge_texts(nodes, edges), title or "컴포넌트 다이어그램")
 
     def diagram_sequence(self, block, where, title):
         before = len(self.errors)
@@ -616,7 +628,7 @@ class Report:
             people[pid] = ("p%d" % len(order), label)
             order.append(pid)
         lines = ["sequenceDiagram"] + ["  participant %s as %s" % (people[p][0], mm_text(people[p][1])) for p in order]
-        if block.get("numbered"):
+        if self.flag(block.get("numbered"), where + ".numbered"):
             lines.insert(1, "  autonumber")
         texts = []
         messages = self.items(block, where, "messages")
@@ -651,7 +663,7 @@ class Report:
                                               " (응답)" if kind == "reply" else ""))
         if len(self.errors) > before:
             return ""
-        return self.mermaid(lines, texts)
+        return self.mermaid(lines, texts, title or "시퀀스 다이어그램")
 
     def diagram_tree(self, block, where, title):
         count = [0]
@@ -759,8 +771,14 @@ class Report:
     def mermaid_script(self):
         if not self.uses_mermaid:
             return ""
-        with open(MERMAID, encoding="utf-8") as f:
-            return '<script data-mermaid="%s">%s</script>' % (MERMAID_VERSION, f.read())
+        try:
+            with open(MERMAID, encoding="utf-8") as f:
+                library = f.read()
+        except OSError as e:
+            sys.exit("Mermaid 파일을 읽지 못했다 (스킬 폴더의 assets/vendor가 빠졌는지 확인한다): %s" % e)
+        if MERMAID_VERSION not in library:
+            sys.exit("assets/vendor/mermaid.tiny.js가 %s 판이 아니다. build.py의 MERMAID_VERSION과 맞춘다" % MERMAID_VERSION)
+        return '<script data-mermaid="%s">%s</script>' % (MERMAID_VERSION, library)
 
     def render(self):
         d = self.data
