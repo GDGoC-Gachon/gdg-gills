@@ -191,39 +191,6 @@ def test_small_values_and_deep_tree_edges(tmp_path):
     assert page.count('class="mute"') == 2 and "넷" in page
 
 
-def test_flowchart_draws_every_node_and_edge_including_loops(tmp_path):
-    data = copy.deepcopy(STUDY)
-    data["chapters"][1]["blocks"] += [FLOWCHART, FLOWCHART]
-    result, out = build(tmp_path, data)
-    page = out.read_text(encoding="utf-8")
-    assert result.returncode == 0, result.stdout
-    assert page.count('<path class="edge"') == 8 and page.count("<polygon") == 2
-    assert page.count('class="node-label"') == 8 and "&lt;다시&gt; 입력한다" in page
-    assert 'id="fc1"' in page and 'id="fc2"' in page and "url(#fc2)" in page
-    assert "다시&gt; 입력한다 다음 비밀번호가 맞나?" in page
-    assert run("verify.py", out).returncode == 0
-
-
-def test_flowchart_starts_at_start_node_and_separates_branch_labels(tmp_path):
-    data = copy.deepcopy(STUDY)
-    shuffled = {**FLOWCHART, "nodes": FLOWCHART["nodes"][::-1]}
-    three = {"type": "diagram", "kind": "flowchart", "nodes": [
-        {"id": "q", "label": "어느 쪽?", "shape": "decision"}, {"id": "a", "label": "가"}, {"id": "b", "label": "나"}, {"id": "c", "label": "다"}],
-        "edges": [{"from": "q", "to": "a", "label": "하나"}, {"from": "q", "to": "b", "label": "둘"}, {"from": "q", "to": "c", "label": "셋"}]}
-    data["chapters"][1]["blocks"] += [FLOWCHART, shuffled, three,
-                                      {**CHART, "kind": "line", "series": [{"name": "가", "values": [0, 0, 0]}]}]
-    result, out = build(tmp_path, data)
-    page = out.read_text(encoding="utf-8")
-    assert result.returncode == 0, result.stdout
-    import re
-    charts = re.findall(r'<div class="flowchart.*?</svg>', page, re.S)
-    rects = [re.findall(r'<rect class="node (\w+)" x="[\d.]+" y="([\d.]+)"', c) for c in charts]
-    assert all(min(r, key=lambda t: float(t[1]))[0] == "start" for r in rects[:2])
-    spots = re.findall(r'<text class="edge-label" x="([\d.-]+)" y="([\d.-]+)"', charts[2])
-    assert len(set(spots)) == 3
-    assert ">-1<" not in page.split('class="plot')[-1].split("</svg>")[0]
-
-
 @pytest.mark.parametrize("name", ["research", "study"])
 def test_qa_fixtures_build_and_verify(tmp_path, name):
     out = tmp_path / "out.html"
@@ -232,17 +199,61 @@ def test_qa_fixtures_build_and_verify(tmp_path, name):
     assert run("verify.py", out).returncode == 0
 
 
-def test_start_node_stays_on_top_when_a_loop_returns_to_it(tmp_path):
+COMPONENT = {"type": "diagram", "kind": "component", "groups": [{"id": "app", "label": "앱"}, {"id": "ui", "label": "화면", "parent": "app"}],
+             "nodes": [{"id": "u", "label": "사용자", "shape": "actor"}, {"id": "a", "label": "등록", "group": "ui"},
+                       {"id": "d", "label": "저장소", "shape": "db", "group": "app"}],
+             "edges": [{"from": "u", "to": "a"}, {"from": "a", "to": "d", "label": "저장", "dashed": True}]}
+SEQUENCE = {"type": "diagram", "kind": "sequence", "participants": [{"id": "a", "label": "화면"}, {"id": "b", "label": "서버"}],
+            "messages": [{"from": "a", "to": "b", "text": "요청: 값; 포함"}, {"from": "b", "to": "a", "text": "응답", "kind": "reply"},
+                         {"kind": "note", "over": ["a", "b"], "text": "끝"}]}
+
+
+def mermaid_sources(page):
+    import html as html_lib
+    import re
+    return [html_lib.unescape(src) for src in re.findall(r'<pre class="mermaid">(.*?)</pre>', page, re.S)]
+
+
+def test_mermaid_source_is_generated_from_nodes_and_edges(tmp_path):
     data = copy.deepcopy(STUDY)
-    data["chapters"][1]["blocks"].append({"type": "diagram", "kind": "flowchart", "nodes": [
-        {"id": "x", "label": "다른 입구"}, {"id": "s", "label": "시작", "shape": "start"}, {"id": "a", "label": "가"}, {"id": "b", "label": "나"}],
-        "edges": [{"from": "s", "to": "a"}, {"from": "a", "to": "b"}, {"from": "b", "to": "s"}, {"from": "x", "to": "b"}]})
-    data["chapters"][1]["blocks"].append({**CHART, "kind": "line", "series": [{"name": "가", "values": [0.000001, 0.000005, 0.000009]}]})
+    data["chapters"][1]["blocks"] += [FLOWCHART, COMPONENT, SEQUENCE]
     result, out = build(tmp_path, data)
     page = out.read_text(encoding="utf-8")
     assert result.returncode == 0, result.stdout
-    import re
-    ys = {kind: float(y) for kind, y in re.findall(r'<rect class="node (\w+)" x="[\d.]+" y="([\d.]+)"', page)}
-    assert ys["start"] == 0.0
-    ticks = re.findall(r'<text class="tick" x="\d+" y="[\d.]+" text-anchor="end">([^<]+)</text>', page)
-    assert len(set(ticks)) == len(ticks) and "0.000003" not in ticks
+    flow, comp, seq = mermaid_sources(page)
+    assert flow.splitlines()[0] == "flowchart TD" and 'n0(["시작"]):::term' in flow and 'n1{{"비밀번호가 맞나?"}}:::ask' in flow
+    assert 'n1 -->|"아니오"| n3' in flow and "n3 --> n1" in flow and '"#lt;다시#gt; 입력한다"' in flow
+    assert comp.splitlines()[0] == "flowchart LR" and 'subgraph g0["앱"]' in comp and 'subgraph g1["화면"]' in comp
+    assert comp.count("end") == 2 and 'n2[("저장소")]:::store' in comp and 'n1 -.->|"저장"| n2' in comp
+    assert seq.splitlines()[:3] == ["sequenceDiagram", "  participant p0 as 화면", "  participant p1 as 서버"]
+    assert "  p0->>p1: 요청#58; 값#59; 포함" in seq and "  p1-->>p0: 응답" in seq and "  Note over p0,p1: 끝" in seq
+    assert "다시&gt; 입력한다 다음 비밀번호가 맞나?" in page and "화면가 서버에게" in page
+    assert run("verify.py", out).returncode == 0
+
+
+def test_mermaid_is_embedded_only_when_a_diagram_needs_it(tmp_path):
+    plain, out = build(tmp_path, STUDY)
+    assert "data-mermaid" not in out.read_text(encoding="utf-8") and out.stat().st_size < 200_000
+    data = copy.deepcopy(STUDY)
+    data["chapters"][1]["blocks"].append(SEQUENCE)
+    result, out = build(tmp_path, data)
+    page = out.read_text(encoding="utf-8")
+    assert page.count('<script data-mermaid="') == 1 and out.stat().st_size > 2_000_000
+    assert "<script src" not in page and run("verify.py", out).returncode == 0
+
+
+@pytest.mark.parametrize("block, message", [
+    ({**COMPONENT, "groups": [{"id": "app", "label": "앱", "parent": "ui"}, {"id": "ui", "label": "화면", "parent": "app"}]}, "서로를 품을 수 없다"),
+    ({**COMPONENT, "nodes": COMPONENT["nodes"] + [{"id": "z", "label": "없는 묶음", "group": "none"}]}, "nodes(z).group"),
+    ({**COMPONENT, "direction": "RL"}, "direction"),
+    ({**SEQUENCE, "participants": [{"id": "a", "label": "화면"}]}, "2명에서 8명"),
+    ({**SEQUENCE, "messages": [{"from": "a", "to": "c", "text": "x"}]}, "participants에 있는 id"),
+    ({**SEQUENCE, "messages": [{"kind": "note", "over": ["a", "b", "a"], "text": "x"}]}, "한두 개"),
+    ({**FLOWCHART, "kind": "mindmap"}, "flow, flowchart, component, sequence, tree, timeline"),
+])
+def test_invalid_mermaid_diagrams_are_rejected(tmp_path, block, message):
+    data = copy.deepcopy(STUDY)
+    data["chapters"][1]["blocks"].append(block)
+    result, out = build(tmp_path, data)
+    assert result.returncode == 1 and message in result.stdout and not out.exists()
+

@@ -66,7 +66,7 @@
 | `tasks` | `items`: `{task, owner, due, status}` | 할 일 표. `status`는 `done`, `doing`, `todo` |
 | `image` | `src`, `alt`, `caption`(선택) | 그림. `src`는 `report.json` 기준 상대 경로이고 HTML 안에 내장된다 |
 | `chart` | `kind`, `title`, `labels`, `series`, `unit`(선택), `highlight`(선택) | 막대 차트와 선 차트. 아래 "차트" 참고 |
-| `diagram` | `kind`, `title`(선택)과 종류별 필드 | 단계 흐름, 순서도, 계층, 타임라인. 아래 "다이어그램" 참고 |
+| `diagram` | `kind`, `title`(선택)과 종류별 필드 | 단계 흐름, 순서도, 컴포넌트, 시퀀스, 계층, 타임라인. 아래 "다이어그램" 참고 |
 
 이미지는 png, jpg, gif, webp, svg이고 하나에 5MB까지다.
 
@@ -110,12 +110,18 @@
 |---|---|---|---|
 | `flow` | 갈림길 없이 순서대로 가는 절차 | `steps`: `{label, desc}` | 2~8단계. 5단계까지는 가로로 놓인다 |
 | `flowchart` | 판단에 따라 갈리거나 되돌아가는 순서도 | `nodes`: `{id, label, shape}`, `edges`: `{from, to, label}` | 노드 2~24개 |
+| `component` | 시스템을 이루는 부분과 그 관계. 묶음 안에 묶음을 넣을 수 있다 | `nodes`: `{id, label, shape, group}`, `groups`: `{id, label, parent}`, `edges` | 노드 2~24개, 묶음 8개, 3단계 |
+| `sequence` | 여럿이 시간 순서로 주고받는 일 | `participants`: `{id, label}`, `messages`: `{from, to, text, kind}` | 참여자 2~8명, 메시지 30개 |
 | `tree` | 포함 관계, 분류, 구성 | `root`: `{label, desc, children}` | 4단계, 40항목까지 |
 | `timeline` | 날짜가 있는 일정 | `items`: `{when, label, desc, status}` | `status`는 `done`, `doing`, `todo` (선택) |
 
 - `desc`는 모두 선택이고 한 줄로 짧게 쓴다. 다이어그램의 `title`에는 굵게나 출처 표기를 쓰지 않는다.
 
-순서도(`flowchart`)는 노드와 화살표만 적으면 빌드가 위에서 아래로 배치한다. 위치는 정할 수 없다. `start` 노드(없으면 들어오는 화살표가 없는 노드)가 맨 위에 온다.
+## 순서도, 컴포넌트, 시퀀스
+
+이 셋은 Mermaid가 그린다. `report.json`에는 노드와 화살표만 적고, 위치와 모양과 색은 정할 수 없다. Mermaid 문법을 직접 쓰지 않는다. 그림 아래 "글로 보기"에 같은 내용이 글로 남는다.
+
+### 순서도 (`flowchart`)
 
 ```json
 {"type": "diagram", "kind": "flowchart", "title": "로그인",
@@ -127,12 +133,49 @@
            {"from": "q", "to": "retry", "label": "아니오"}, {"from": "retry", "to": "q"}]}
 ```
 
-- `shape`: `start`, `end`(둥근 끝), `step`(네모, 기본값), `decision`(마름모).
-- `decision`에서 나가는 화살표는 2개 이상이고 각각 `label`(예, 아니오 같은 12자 이내)이 필수다.
+- `shape`: `start`, `end`(둥근 끝), `step`(네모, 기본값), `decision`(파란 테두리의 육각형).
+- `decision`에서 나가는 화살표는 2개 이상이고 각각 `label`(예, 아니오 같은 16자 이내)이 필수다.
+- `direction`: `TD`(위에서 아래, 기본값) 또는 `LR`(왼쪽에서 오른쪽). 단계가 적고 옆으로 긴 흐름은 `LR`이 읽기 좋다.
 - 노드 `label`은 40자까지이고 길면 자동으로 줄이 바뀐다. 짧게 쓴다.
-- 앞 단계로 되돌아가는 화살표는 오른쪽 바깥으로 돌아간다. 되돌아가는 화살표가 많으면 읽기 어려우니 순서도를 나눈다.
-- 가장 긴 경로가 가운데 줄기로 곧게 놓인다. 노드가 많아 폭이 넓어지면 좁은 화면에서는 옆으로 밀어서 본다.
-- 여러 대상이 서로 주고받는 구성도처럼 순서가 없는 그림은 지원하지 않는다. 따로 그려 `image`로 넣는다.
+
+### 컴포넌트 (`component`)
+
+```json
+{"type": "diagram", "kind": "component", "title": "앱을 이루는 부분",
+ "groups": [{"id": "app", "label": "앱"}, {"id": "ui", "label": "화면", "parent": "app"}],
+ "nodes": [{"id": "user", "label": "학생", "shape": "actor"},
+           {"id": "reg", "label": "등록 화면", "group": "ui"},
+           {"id": "db", "label": "저장소", "shape": "db", "group": "app"},
+           {"id": "push", "label": "브라우저 알림", "shape": "external"}],
+ "edges": [{"from": "user", "to": "reg"}, {"from": "reg", "to": "db", "label": "저장"},
+           {"from": "reg", "to": "push", "label": "허용한 사람만", "dashed": true}]}
+```
+
+- `shape`: `box`(기본값), `db`(저장소), `actor`(사람), `external`(바깥 서비스, 점선 테두리).
+- `groups`의 `parent`로 묶음 안에 묶음을 넣는다. 3단계까지다. 노드는 `group`으로 묶음에 넣는다.
+- 화살표 없이 `groups`와 `nodes`만 적으면 포함 관계만 보여 주는 중첩 그림이 된다.
+- `dashed: true`는 점선 화살표다. 선택적이거나 간접적인 관계에 쓴다.
+- `direction`의 기본값은 `LR`이다.
+
+### 시퀀스 (`sequence`)
+
+```json
+{"type": "diagram", "kind": "sequence", "title": "등록하면 알림이 가기까지",
+ "participants": [{"id": "web", "label": "등록 화면"}, {"id": "server", "label": "서버"}],
+ "messages": [{"from": "web", "to": "server", "text": "등록 요청"},
+              {"kind": "note", "over": ["server"], "text": "값을 검사한다"},
+              {"from": "server", "to": "web", "text": "등록 번호", "kind": "reply"}]}
+```
+
+- `messages`는 위에서 아래로 시간 순서다. `kind`: `call`(실선, 기본값), `reply`(점선, 응답), `note`(참여자 위에 얹는 메모. `over`에 참여자 한두 명).
+- `numbered: true`를 주면 메시지에 번호가 붙는다.
+- 참여자 이름은 20자, 메시지는 40자까지다.
+
+### 알아둘 것
+
+- 이 셋 가운데 하나라도 들어가면 Mermaid가 문서에 내장되어 파일이 약 2.9MB 커진다. 없으면 들어가지 않는다.
+- 그림은 문서를 여는 브라우저에서 그려진다. 스크립트가 꺼져 있으면 "글로 보기"의 내용이 대신 보인다.
+- 노드가 많아 폭이 넓어지면 좁은 화면에서는 그 그림만 옆으로 밀어서 본다. 노드 12개 안팎으로 나누면 읽기 좋다.
 
 ## 글 안에서 쓰는 표기
 

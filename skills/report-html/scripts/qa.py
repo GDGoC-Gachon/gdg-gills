@@ -66,21 +66,26 @@ CHECK = r"""(opts) => {
     const box = svg.getBoundingClientRect();
     for (const [el, r] of texts) if (r.left < box.left - 1 || r.right > box.right + 1) out.push('차트 밖 글자 "' + el.textContent + '"');
   }
-  for (const svg of scope.querySelectorAll('.flowchart svg')) {
+  // Mermaid 그림: 그려졌는지, 노드끼리 겹치는지, 글자가 노드 밖으로 나가는지, 이름표가 노드를 가리는지
+  if (document.documentElement.classList.contains('mm-failed')) out.push('Mermaid 그림을 그리지 못했다');
+  for (const pre of scope.querySelectorAll('pre.mermaid')) if (!pre.querySelector('svg')) out.push('그려지지 않은 Mermaid 그림');
+  for (const svg of scope.querySelectorAll('.mm svg')) {
     const box = svg.getBoundingClientRect();
-    const nodes = [...svg.querySelectorAll('.node')].map(el => [el, el.getBoundingClientRect()]);
-    const labels = [...svg.querySelectorAll('.node-label')].map(el => [el, el.getBoundingClientRect()]);
-    const names = [...svg.querySelectorAll('.edge-label')].map(el => [el, el.getBoundingClientRect()]);
-    for (let i = 0; i < nodes.length; i++) for (let j = i + 1; j < nodes.length; j++) if (hit(nodes[i][1], nodes[j][1], 0)) out.push('순서도 노드 겹침 "' + labels[i][0].textContent.slice(0, 10) + '" / "' + labels[j][0].textContent.slice(0, 10) + '"');
-    labels.forEach(([el, r], i) => {
-      const n = nodes[i][1], diamond = nodes[i][0].tagName === 'polygon';
-      const room = diamond ? n.width * (1 - (r.height / 2) / (n.height / 2)) : n.width - 8;
-      if (r.width > room + 1 || r.height > n.height) out.push('순서도 노드 밖 글자 "' + el.textContent.slice(0, 12) + '" ' + Math.round(r.width) + '>' + Math.round(room));
-    });
-    pairs(names, '화살표 이름', 0.5);
-    for (const [el, r] of names) {
-      if (r.left < box.left - 1 || r.right > box.right + 1) out.push('순서도 밖 이름 "' + el.textContent + '"');
-      for (const [node, n] of nodes) if (node.tagName !== 'polygon' && hit(r, n, 1)) out.push('화살표 이름이 노드와 겹침 "' + el.textContent + '"');
+    const nodes = [...svg.querySelectorAll('g.node')].map(el => [el, el.getBoundingClientRect()]);
+    for (let i = 0; i < nodes.length; i++) for (let j = i + 1; j < nodes.length; j++)
+      if (hit(nodes[i][1], nodes[j][1], 1)) out.push('다이어그램 노드 겹침 "' + nodes[i][0].textContent.trim().slice(0, 10) + '" / "' + nodes[j][0].textContent.trim().slice(0, 10) + '"');
+    for (const [el, n] of nodes) {
+      const label = el.querySelector('.nodeLabel');
+      if (!label) continue;
+      const r = label.getBoundingClientRect();
+      if (r.width > n.width + 1 || r.height > n.height + 1) out.push('다이어그램 노드 밖 글자 "' + label.textContent.trim().slice(0, 12) + '"');
+    }
+    const names = [...svg.querySelectorAll('.edgeLabel p, text.messageText, text.noteText')].filter(el => el.textContent.trim()).map(el => [el, el.getBoundingClientRect()]);
+    pairs(names, '다이어그램 글자', 1);
+    for (const [el, r] of names) for (const [, n] of nodes) if (el.tagName.toLowerCase() === 'p' && hit(r, n, 2)) out.push('화살표 이름이 노드와 겹침 "' + el.textContent.trim() + '"');
+    for (const el of svg.querySelectorAll('g.node, g.cluster, text, .edgeLabel p')) {
+      const r = el.getBoundingClientRect();
+      if (r.width && (r.left < box.left - 2 || r.right > box.right + 2 || r.top < box.top - 2 || r.bottom > box.bottom + 2)) { out.push('다이어그램 밖으로 나간 요소'); break; }
     }
   }
   for (const row of scope.querySelectorAll('.bar')) {
@@ -108,6 +113,11 @@ def build_fixtures(folder):
             sys.exit("점검용 문서를 빌드하지 못했다: %s\n%s" % (rel, r.stdout + r.stderr))
         pages.append(out)
     return pages
+
+
+def open_doc(page, url):
+    page.goto(url)
+    page.evaluate("() => window.reportReady")
 
 
 class Run:
@@ -156,11 +166,11 @@ class Run:
         narrow = options["viewport"]["width"] <= 900
         errors = []
         page.on("pageerror", lambda e: errors.append("스크립트 오류: %s" % e))
-        page.goto(url)
+        open_doc(page, url)
         self.chapters(page, where, touch, "기본")
 
         # 챕터 이동: 메뉴, 소제목, 출처, 이전과 다음
-        page.goto(url)
+        open_doc(page, url)
         if narrow:
             self.expect(where, page.locator("#side").evaluate("el => getComputedStyle(el).visibility") == "hidden", "닫힌 메뉴가 숨겨져 있어야 한다")
             page.locator("#btn-menu").click()
@@ -188,15 +198,15 @@ class Run:
             self.expect(where, bar - 1 <= top <= options["viewport"]["height"], "%s로 이동하면 대상이 보여야 한다 (위치 %d, 상단 바 %d)" % (kind, top, bar))
             page.go_back()
             page.wait_for_timeout(200)
-        page.goto(url)
+        open_doc(page, url)
         page.locator("#btn-next").click()
         self.expect(where, page.locator(".chapter.active").get_attribute("id") == "ch-2", "다음을 누르면 다음 챕터로 가야 한다")
 
         # 다크 테마
-        page.goto(url)
+        open_doc(page, url)
         page.evaluate("document.documentElement.setAttribute('data-theme', 'dark')")
         dark = page.evaluate("""() => { const lum = c => { const [r, g, b] = c.match(/\\d+/g).map(Number); return (r * 299 + g * 587 + b * 114) / 1000; };
-            const cs = getComputedStyle(document.body); const svg = [...document.querySelectorAll('svg text')].map(t => lum(getComputedStyle(t).fill));
+            const cs = getComputedStyle(document.body); const svg = [...document.querySelectorAll('svg text:not(.sequenceNumber)')].map(t => lum(getComputedStyle(t).fill));
             return {bg: lum(cs.backgroundColor), ink: lum(cs.color), svgMin: svg.length ? Math.min(...svg) : 255}; }""")
         self.expect(where + " 다크", dark["bg"] < 60 and dark["ink"] > 180 and dark["svgMin"] > 110, "다크 테마에서 배경은 어둡고 글자는 밝아야 한다 %s" % dark)
         if name.startswith(("Small", "Desktop")):
@@ -204,7 +214,7 @@ class Run:
         page.evaluate("document.documentElement.removeAttribute('data-theme')")
 
         # 발표 모드
-        page.goto(url)
+        open_doc(page, url)
         page.keyboard.press("p")
         self.expect(where + " 발표", page.locator("#present-bar").is_visible() and not page.locator("#side").is_visible(), "발표 모드에서 사이드바가 사라지고 아래 바가 보여야 한다")
         self.chapters(page, where, touch, "발표")
