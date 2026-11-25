@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""화면 QA (선택). 사용: python3 scripts/qa.py [문서.html ...]
-문서를 주지 않으면 assets/qa/의 점검용 문서와 예시를 빌드해 본다. QA_SHOTS=폴더를 주면 화면을 저장한다.
+"""화면 QA. 사용: python3 scripts/qa.py [문서.html ...]
+문서를 주면 챕터별 화면을 문서 옆 "<이름>.화면" 폴더에 남긴다 (데스크톱과 휴대폰). 남긴 화면은 직접 열어 본다.
+문서를 주지 않으면 assets/qa/의 점검용 문서와 예시를 빌드해 본다. QA_SHOTS=폴더를 주면 모든 화면 크기의 화면을 그 폴더에 남긴다.
 종료 코드: 0 통과, 1 문제 있음, 3 playwright나 브라우저가 없어 건너뜀.
 """
 import os
@@ -28,6 +29,9 @@ DEVICES = {
     "Landscape 844x390": dict(viewport={"width": 844, "height": 390}, **MOBILE),
     "Desktop 1280x800": dict(viewport={"width": 1280, "height": 800}),
 }
+# 문서 옆에 남겨 직접 볼 화면
+KEEP = {"Desktop 1280x800": "데스크톱", "iPhone 14 Pro 393x852": "휴대폰"}
+assert set(KEEP) <= set(DEVICES)
 
 # 지금 보이는 챕터 하나를 검사한다. 옆으로 미는 영역(.scroll, pre) 안은 화면 밖으로 나가도 된다.
 CHECK = r"""(opts) => {
@@ -124,7 +128,10 @@ class Run:
     def __init__(self):
         self.fails = []
         self.checks = 0
-        self.shots = os.environ.get("QA_SHOTS")
+        self.shots = None
+        self.all_shots = os.environ.get("QA_SHOTS")
+        self.doc = self.name = ""
+        self.saved = []
 
     def fail(self, where, issues):
         self.checks += 1
@@ -134,10 +141,18 @@ class Run:
     def expect(self, where, ok, message):
         self.fail(where, [] if ok else [message])
 
-    def shot(self, page, name):
-        if self.shots:
-            os.makedirs(self.shots, exist_ok=True)
-            page.screenshot(path=os.path.join(self.shots, name.replace("/", "-").replace(" ", "_") + ".png"), full_page=True)
+    def shot(self, page, number, title):
+        safe = "".join(c if c.isalnum() or c in " -_" else "_" for c in title).strip()[:30]
+        targets = []
+        if self.all_shots:
+            targets.append(os.path.join(self.all_shots, "%s-%s-%02d-%s.png" % (os.path.splitext(self.doc)[0], self.name.replace(" ", "_"), number, safe)))
+        if self.shots and self.name in KEEP:
+            targets.append(os.path.join(self.shots, "%s-%02d-%s.png" % (KEEP[self.name], number, safe)))
+        for path in targets:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            page.screenshot(path=path, full_page=True)
+        if len(targets) and targets[-1].startswith(self.shots or "\0"):
+            self.saved.append(targets[-1])
 
     def chapters(self, page, where, touch, mode):
         total = page.locator(".chapter").count()
@@ -149,10 +164,11 @@ class Run:
                 self.fail("%s %s ch-%d 펼침" % (where, mode, i + 1), page.evaluate(CHECK, {"minFont": 11, "touch": touch}))
                 page.evaluate("() => document.querySelectorAll('.chapter.active details').forEach(d => d.open = false)")
             if mode == "기본":
-                self.shot(page, "%s ch-%d" % (where, i + 1))
+                self.shot(page, i + 1, page.locator(".chapter.active").get_attribute("data-title") or "")
 
     def device(self, browser, name, options, url, doc):
         where = "%s / %s" % (doc, name)
+        self.doc, self.name = doc, name
         context = browser.new_context(**options)
         try:
             self.walk(context.new_page(), where, name, options, url)
@@ -174,7 +190,10 @@ class Run:
         if narrow:
             self.expect(where, page.locator("#side").evaluate("el => getComputedStyle(el).visibility") == "hidden", "닫힌 메뉴가 숨겨져 있어야 한다")
             page.locator("#btn-menu").click()
-            page.wait_for_timeout(300)
+            try:  # 열리는 움직임이 끝날 때까지 기다린다. 정해진 시간만 기다리면 느린 기기에서 가끔 틀린다
+                page.wait_for_function("() => document.querySelector('#side').getBoundingClientRect().x >= 0", timeout=3000)
+            except Exception:
+                pass
             box = page.locator("#side").bounding_box()
             self.expect(where, box and box["x"] >= 0 and box["x"] + box["width"] <= options["viewport"]["width"], "메뉴가 화면 안에 열려야 한다")
             self.fail(where + " 메뉴", page.evaluate("""() => [...document.querySelectorAll('.toc > li > a, .side-foot button')]
@@ -254,6 +273,7 @@ def launch(pw):
 
 def main():
     pages = [os.path.abspath(p) for p in sys.argv[1:]]
+    given = bool(pages)
     with tempfile.TemporaryDirectory() as folder:
         if not pages:
             pages = build_fixtures(folder)
@@ -261,10 +281,19 @@ def main():
         with sync_playwright() as pw:
             browser = launch(pw)
             for path in pages:
+                run.shots = os.path.splitext(path)[0] + ".화면" if given else None
+                if run.shots and os.path.isdir(run.shots):  # 지난 빌드의 화면이 섞이지 않게 한다
+                    for old in os.listdir(run.shots):
+                        if old.endswith(".png") and old.split("-")[0] in KEEP.values():
+                            os.remove(os.path.join(run.shots, old))
                 for name, options in DEVICES.items():
                     run.device(browser, name, options, pathlib.Path(path).as_uri(), os.path.basename(path))
             browser.close()
     print("문서 %d개 x 화면 %d개, 확인 %d건" % (len(pages), len(DEVICES), run.checks))
+    if run.saved:
+        print("화면 %d장을 남겼다. 하나씩 열어 글자가 깨지거나 겹친 곳이 없는지 직접 본다:" % len(run.saved))
+        for folder in sorted({os.path.dirname(p) for p in run.saved}):
+            print(" - " + folder)
     if run.fails:
         print("FAIL %d건:" % len(run.fails))
         for line in run.fails:

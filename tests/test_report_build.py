@@ -290,3 +290,41 @@ def test_line_chart_axis_for_flat_and_tiny_values(tmp_path):
     assert "-1" not in flat and min(float(t) for t in flat) == 0
     assert len(set(tiny)) == len(tiny) and "0.000003" not in tiny
 
+
+def test_verify_reports_encoding_problems(tmp_path):
+    result, out = build(tmp_path, STUDY)
+    good = run("verify.py", out, tmp_path / "report.json")
+    assert good.returncode == 0 and "인코딩 UTF-8 확인" in good.stdout
+
+    page = out.read_text(encoding="utf-8")
+    cases = {
+        "cp949.html": (page.encode("cp949", "replace"), "UTF-8이 아니다"),
+        "replaced.html": (page.replace("스택은", "스\ufffd은").encode("utf-8"), "깨진 글자(U+FFFD)"),
+        "mojibake.html": (page.replace("스택은 나중에", "스택은 나중에".encode("utf-8").decode("latin-1") * 2).encode("utf-8"), "인코딩이 꼬인 흔적"),
+        "cp949-misread.html": (page.replace("스택은 나중에", " ".join(["것이".encode("utf-8").decode("cp949")] * 3)).encode("utf-8"), "인코딩이 꼬인 흔적"),
+        "bom.html": (b"\xef\xbb\xbf" + page.encode("utf-8"), "BOM"),
+    }
+    for name, (raw, message) in cases.items():
+        (tmp_path / name).write_bytes(raw)
+        bad = run("verify.py", tmp_path / name)
+        assert bad.returncode == 1 and message in bad.stdout, (name, bad.stdout)
+
+    (tmp_path / "cp949.json").write_bytes(json.dumps(STUDY, ensure_ascii=False).encode("cp949"))
+    bad = run("verify.py", out, tmp_path / "cp949.json")
+    assert bad.returncode == 1 and "cp949.json: UTF-8이 아니다" in bad.stdout and "U+FFFD" not in bad.stdout
+
+
+    # 멀쩡한 라틴 글자와 문장 부호는 꼬인 인코딩으로 보지 않는다
+    (tmp_path / "latin.html").write_bytes(page.replace("스택은 나중에", "café’s „Café“ “4×” é\u00a0: " * 3).encode("utf-8"))
+    assert run("verify.py", tmp_path / "latin.html").returncode == 0
+    # BOM이 있는 report.json은 build.py가 받으므로 여기서도 받는다
+    (tmp_path / "bom.json").write_bytes(b"\xef\xbb\xbf" + json.dumps(STUDY, ensure_ascii=False).encode("utf-8"))
+    assert run("verify.py", out, tmp_path / "bom.json").returncode == 0
+
+
+def test_build_rejects_replacement_characters(tmp_path):
+    data = copy.deepcopy(STUDY)
+    data["chapters"][1]["blocks"].append({"type": "table", "columns": ["가"], "rows": [["깨진 \ufffd 글자"]]})
+    result, out = build(tmp_path, data)
+    assert result.returncode == 1 and "깨진 글자(U+FFFD)" in result.stdout and not out.exists()
+
