@@ -217,7 +217,10 @@ td{border-bottom:1px solid var(--line)}
 .timeline .doing .tl-body::before{background:var(--accent);border-color:var(--accent)}
 /* Mermaid가 그리는 순서도, 컴포넌트, 시퀀스. 색은 아래 MM_CSS가 토큰으로 입힌다 */
 .mm{margin:0}
-.mm svg{display:block;width:calc(var(--mw) * var(--scale));max-width:none;height:auto}
+.mm svg{display:block;width:calc(var(--mw) * var(--scale) * var(--fit, 1));max-width:none;height:auto}
+/* 넘치면 글자가 11px 안팎이 될 때까지만 줄이고(--fit), 그래도 넘치면 옆으로 밀어서 본다 */
+.mm.can-scroll::before{content:"옆으로 밀어서 보기 →";display:block;position:sticky;left:0;margin-bottom:10px;font-size:12px;color:var(--ink-3)}
+.mm.can-scroll:not(.at-end){-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 36px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 36px),transparent)}
 .js pre.mermaid{margin:0;padding:0;background:none;color:transparent;font-size:0;line-height:0;overflow:visible}
 html:not(.js) pre.mermaid,.mm.failed pre.mermaid{display:none}
 /* 그리는 동안에는 숨은 챕터도 폭을 가져야 Mermaid가 글자를 잴 수 있다 */
@@ -288,6 +291,8 @@ body.blanked .blank{display:block}
   tr,figure,.callout,.check,.sources li,.flow li,.tl-body{break-inside:avoid}
   .plot svg{min-width:0}
   .mm svg{width:var(--mw);max-width:100%}
+  .mm.can-scroll::before{display:none}
+  .mm.can-scroll{-webkit-mask-image:none!important;mask-image:none!important}
 }
 </style>
 </head>
@@ -433,6 +438,7 @@ body.blanked .blank{display:block}
     $('btn-prev').disabled = $('p-prev').disabled = cur === 0;
     $('btn-next').disabled = $('p-next').disabled = cur === total - 1;
     $('live').textContent = label + ' ' + title;
+    mmFit();
     if (!opts.keepHash) history.replaceState(null, '', '#' + chapters[cur].id);
     if (!opts.keepScroll) {
       window.scrollTo(0, 0);
@@ -540,44 +546,63 @@ body.blanked .blank{display:block}
   if (!go(location.hash)) show(0, { keepHash: true });
 
   // Mermaid 그림: 색은 토큰(CSS 변수)으로 입혀 다크 테마와 인쇄에서 다시 그리지 않아도 된다
+  // 색에 뜻을 둔다: 파랑은 시작과 사람, 노랑은 판단과 메모, 초록은 끝. 옅은 바탕은 토큰을 배경색과 섞어 만든다
+  function tint(token, amount) { return 'color-mix(in srgb,var(' + token + ') ' + amount + '%,var(--bg))'; }
   var MM_CSS = [
     '.node .label-container,.node rect,.node polygon,.node path{fill:var(--bg)!important;stroke:var(--line-2)!important;stroke-width:1px!important;filter:none!important}',
     '.node rect.label-container{rx:6px;ry:6px}',
-    '.node.term .label-container,.node.term rect,.node.term path{fill:var(--soft)!important;stroke:none!important}',
-    '.node.ask polygon,.node.ask .label-container{stroke:var(--accent)!important;stroke-width:1.5px!important}',
+    '.node.term .label-container,.node.term rect,.node.term path{fill:' + tint('--accent', 12) + '!important;stroke:' + tint('--accent', 55) + '!important}',
+    '.node.done .label-container,.node.done rect,.node.done path{fill:' + tint('--ok', 14) + '!important;stroke:' + tint('--ok', 60) + '!important}',
+    '.node.ask polygon,.node.ask .label-container{fill:' + tint('--warn', 14) + '!important;stroke:var(--warn)!important}',
+    '.node.store .label-container,.node.store path{fill:' + tint('--warn', 12) + '!important;stroke:' + tint('--warn', 80) + '!important}',
     '.node.ext .label-container,.node.ext rect{stroke-dasharray:4 3}',
     '.nodeLabel,.nodeLabel p{color:var(--ink)!important;font-size:14px!important;line-height:1.45;word-break:keep-all}',
     '.flowchart-link{stroke:var(--ink-3)!important;stroke-width:1px!important}',
     '.marker,.arrowMarkerPath{fill:var(--ink-3)!important;stroke:var(--ink-3)!important}',
     '.edgeLabel,.edgeLabel p,.labelBkg{background:var(--bg)!important;color:var(--ink-2)!important;font-size:12px!important}',
     '.edgeLabel p{padding:0 5px}',
-    '.cluster rect{fill:transparent!important;stroke:var(--line-2)!important;stroke-width:1px!important;rx:10px;ry:10px;filter:none!important}',
-    '.cluster-label,.cluster-label span,.cluster-label p{color:var(--ink-3)!important;font-size:12px!important;font-weight:700}',
-    '.actor{fill:var(--bg)!important;stroke:var(--line-2)!important;stroke-width:1px!important;filter:none!important;rx:6px;ry:6px}',
+    // 묶음은 반투명이라 겹칠수록 조금씩 짙어진다
+    '.cluster rect{fill:color-mix(in srgb,var(--accent) 5%,transparent)!important;stroke:' + tint('--accent', 30) + '!important;stroke-width:1px!important;rx:10px;ry:10px;filter:none!important}',
+    '.cluster-label,.cluster-label span,.cluster-label p{color:var(--accent)!important;font-size:12px!important;font-weight:700}',
+    '.actor{fill:' + tint('--accent', 12) + '!important;stroke:' + tint('--accent', 55) + '!important;stroke-width:1px!important;filter:none!important;rx:6px;ry:6px}',
     'text.actor,text.actor tspan{fill:var(--ink)!important;font-size:14px!important;font-weight:700}',
     '.actor-line{stroke:var(--line-2)!important;stroke-width:1px!important}',
     '.messageLine0,.messageLine1{stroke:var(--ink-3)!important;stroke-width:1px!important}',
     '.messageText{fill:var(--ink)!important;stroke:none!important;font-size:13px!important}',
     '[id$="arrowhead"] path{fill:var(--ink-3)!important;stroke:var(--ink-3)!important}',
-    '.note{fill:var(--soft)!important;stroke:none!important}',
-    '.noteText,.noteText tspan{fill:var(--ink-2)!important;font-size:12.5px!important}',
-    '.sequenceNumber{fill:var(--bg)!important;font-size:11px!important}',
-    '[id$="sequencenumber"] circle{fill:var(--ink-3)!important;stroke:none!important}'
+    '.note{fill:' + tint('--warn', 16) + '!important;stroke:none!important}',
+    '.noteText,.noteText tspan{fill:var(--ink)!important;font-size:12.5px!important}',
+    '.sequenceNumber{fill:var(--bg)!important;font-size:12px!important;font-weight:700}',
+    '[id$="sequencenumber"] circle{fill:var(--accent)!important;stroke:none!important}'
   ].join('');
+  // 보이는 그림마다: 넘치면 가장 작은 글자가 11px이 되는 0.92배까지 줄이고, 그래도 넘치면 밀어서 보라는 표시를 단다
+  function mmFit() {
+    [].forEach.call(document.querySelectorAll('.mm'), function (mm) {
+      var svg = mm.querySelector('svg'), room = mm.clientWidth;
+      var wide = svg && parseFloat(svg.style.getPropertyValue('--mw'));
+      if (!wide || !room) return;
+      svg.style.setProperty('--fit', Math.min(1, Math.max(0.92, room / wide)));
+      mm.classList.toggle('can-scroll', mm.scrollWidth > room + 1);
+      mm.classList.toggle('at-end', mm.scrollLeft + room >= mm.scrollWidth - 2);
+    });
+  }
   var ready = Promise.resolve();
   if (window.mermaid && document.querySelector('pre.mermaid')) {
     root.classList.add('mm-measure');
+    // 좁은 화면에서는 옆으로 흐르는 그림을 위에서 아래로 바꾸고 시퀀스의 간격을 줄인다
+    var narrow = window.innerWidth <= 640;
     try {
       mermaid.initialize({
         startOnLoad: false, securityLevel: 'strict', suppressErrorRendering: true, theme: 'base', look: 'classic',
         themeVariables: { fontFamily: getComputedStyle(body).fontFamily, fontSize: '14px', primaryColor: '#ffffff',
           primaryBorderColor: '#C8C8C8', primaryTextColor: '#1E1E1E', lineColor: '#767676', noteBkgColor: '#F0F0F0', noteBorderColor: '#F0F0F0' },
-        flowchart: { curve: 'basis', nodeSpacing: 44, rankSpacing: 52, padding: 14, wrappingWidth: 210, useMaxWidth: false, htmlLabels: true, subGraphTitleMargin: { top: 6, bottom: 14 } },
-        sequence: { useMaxWidth: false, mirrorActors: false, actorMargin: 56, messageMargin: 38, boxMargin: 6, boxTextMargin: 6, noteMargin: 10, height: 44, width: 140 },
+        flowchart: { curve: 'basis', nodeSpacing: narrow ? 20 : 44, rankSpacing: narrow ? 44 : 52, padding: narrow ? 8 : 14, wrappingWidth: narrow ? 150 : 210, useMaxWidth: false, htmlLabels: true, subGraphTitleMargin: { top: 6, bottom: 14 } },
+        sequence: { useMaxWidth: false, mirrorActors: false, actorMargin: narrow ? 18 : 56, messageMargin: 38, boxMargin: 6, boxTextMargin: 6, noteMargin: 10, height: 44, width: narrow ? 104 : 140 },
         themeCSS: MM_CSS
       });
       // 하나씩 그려서, 하나가 실패해도 나머지는 그리고 크기를 맞춘다
       [].forEach.call(document.querySelectorAll('pre.mermaid'), function (pre) {
+        if (narrow) pre.textContent = pre.textContent.replace(/^(\s*(?:flowchart|direction)) LR$/gm, '$1 TD');
         ready = ready.then(function () { return mermaid.run({ nodes: [pre] }); }).then(function () {
           var svg = pre.querySelector('svg'), box = svg && svg.viewBox.baseVal;
           if (!svg) throw new Error('no svg');
@@ -593,7 +618,10 @@ body.blanked .blank{display:block}
       });
     } catch (err) { root.classList.add('mm-failed'); }
     ready = ready.then(function () {
+      mmFit();
       root.classList.remove('mm-measure'); root.classList.add('mm-ready');
+      window.addEventListener('resize', mmFit);
+      [].forEach.call(document.querySelectorAll('.mm'), function (mm) { mm.addEventListener('scroll', mmFit, { passive: true }); });
       // 그림이 들어가며 아래 내용이 밀렸으니, 주소가 가리키던 곳으로 다시 간다
       if (location.hash && !/^#ch-\d+$/.test(location.hash)) go(location.hash);
     });

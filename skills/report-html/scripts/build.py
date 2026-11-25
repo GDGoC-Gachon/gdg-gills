@@ -47,7 +47,7 @@ DIAGRAMS = ("flow", "flowchart", "component", "sequence", "tree", "timeline")
 MERMAID = os.path.join(os.path.dirname(HERE), "assets", "vendor", "mermaid.tiny.js")
 MERMAID_VERSION = "12.3.0"
 # 모양별 Mermaid 표기. 뒤의 :::이름은 템플릿의 CSS가 색을 입히는 갈고리다
-MM_SHAPES = {"start": '(["%s"]):::term', "end": '(["%s"]):::term', "step": '["%s"]', "decision": '{{"%s"}}:::ask',
+MM_SHAPES = {"start": '(["%s"]):::term', "end": '(["%s"]):::done', "step": '["%s"]', "decision": '{{"%s"}}:::ask',
              "box": '["%s"]', "db": '[("%s")]:::store', "actor": '(["%s"]):::term', "external": '["%s"]:::ext'}
 IMAGE_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif",
                ".webp": "image/webp", ".svg": "image/svg+xml"}

@@ -221,7 +221,7 @@ def test_mermaid_source_is_generated_from_nodes_and_edges(tmp_path):
     page = out.read_text(encoding="utf-8")
     assert result.returncode == 0, result.stdout
     flow, comp, seq = mermaid_sources(page)
-    assert flow.splitlines()[0] == "flowchart TD" and 'n0(["시작"]):::term' in flow and 'n1{{"비밀번호가 맞나?"}}:::ask' in flow
+    assert flow.splitlines()[0] == "flowchart TD" and 'n0(["시작"]):::term' in flow and "):::done" in flow and 'n1{{"비밀번호가 맞나?"}}:::ask' in flow
     assert 'n1 -->|"아니오"| n3' in flow and "n3 --> n1" in flow and '"#lt;다시#gt; 입력한다"' in flow
     assert comp.splitlines()[0] == "flowchart LR" and 'subgraph g0["앱"]' in comp and 'subgraph g1["화면"]' in comp
     assert comp.count("end") == 2 and 'n2[("저장소")]:::store' in comp and 'n1 -.->|"저장"| n2' in comp
