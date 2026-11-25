@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """빌드된 문제은행 HTML 정적 검증. 사용: python3 scripts/verify.py 출력파일.html
-검사: JSON 파싱, id 중복, answer 인덱스 범위, 보기 중복, blank 빈칸 유무, short 배열, ox bool,
+검사: JSON 파싱, 문제 데이터 안의 이스케이프 안 된 <, id 중복, answer 인덱스 범위, 보기 중복, blank 빈칸 유무, short 배열, ox bool,
       topic/explanation/source 누락, 문제 데이터 밖의 외부 URL 0개, 폰트 내장 여부, 스크립트 문법(node 있으면).
       concept 존재, explanation 길이, why_wrong 커버리지, 금지 문자(em dash, 가운뎃점),
       meta의 course/exam/date/scope 문자열 여부.
@@ -16,9 +16,14 @@ def main():
     m = re.search(r'<script id="bank" type="application/json">(.*?)</script>', h, re.S)
     if not m:
         sys.exit("bank 블록 없음")
-    b = json.loads(m.group(1))
+    try:
+        b = json.loads(m.group(1))
+    except json.JSONDecodeError as e:
+        sys.exit(f"bank 블록 JSON 파싱 실패: {e}. 문항에 </script>가 그대로 들어 있으면 블록이 중간에 끊긴다(build.py로 다시 빌드할 것)")
     qs = b.get("questions", [])
     errs, ids = [], set()
+    # build.py는 <를 \u003c로 바꿔 넣는다. 그대로 남은 <는 손으로 고친 흔적이고 <!--나 <script와 만나면 블록이 끊길 수 있다.
+    if "<" in m.group(1): errs.append("문제 데이터에 이스케이프 안 된 <가 있음(\\u003c로 쓰거나 build.py로 다시 빌드할 것)")
     meta = b.get("meta") or {}
     if not isinstance(meta, dict): errs.append("meta는 객체여야 함")
     else:

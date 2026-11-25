@@ -42,4 +42,27 @@ def test_verify_allows_urls_written_in_questions_only(tmp_path):
 
     out.write_text(out.read_text(encoding="utf-8").replace("</body>", '<img src="https://example.com/x.png"></body>'), encoding="utf-8")
     result = run("verify.py", str(out))
-    assert result.returncode == 1 and "외부 URL" in result.stdout
+    assert result.returncode == 1 and "외부 URL이 있음" in result.stdout
+
+
+def test_verify_rejects_unescaped_lt_in_bank_block(tmp_path):
+    def edit(question):
+        question["prompt"] = "<b>와 <i> 중 굵게 표시하는 태그는?"
+
+    _, out = build(tmp_path, edit)
+    html = out.read_text(encoding="utf-8")
+    assert "\\u003cb>" in html
+    out.write_text(html.replace("\\u003c", "<"), encoding="utf-8")
+    result = run("verify.py", str(out))
+    assert result.returncode == 1 and "이스케이프 안 된 <" in result.stdout
+
+
+def test_verify_reports_bank_block_cut_by_script_end_tag(tmp_path):
+    def edit(question):
+        question["prompt"] = "</script>는 무엇을 닫는가?"
+
+    _, out = build(tmp_path, edit)
+    html = out.read_text(encoding="utf-8")
+    out.write_text(html.replace("\\u003c/script>", "</script>"), encoding="utf-8")
+    result = run("verify.py", str(out))
+    assert result.returncode == 1 and "bank 블록 JSON 파싱 실패" in result.stderr
