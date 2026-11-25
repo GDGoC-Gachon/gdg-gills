@@ -1,4 +1,6 @@
 import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -43,6 +45,23 @@ def test_real_skill_installs_for_both_agents(tmp_path):
         assert f"\nname: g-{REAL}\n" in skill_md
         assert installed == source
     assert keys(tmp_path / f".agents/skills/g-{REAL}/SKILL.md") <= CODEX_KEYS
+
+
+def test_installed_setup_script_writes_course_documents(tmp_path):
+    cli.init(tmp_path, ["codex"])
+    script = tmp_path / ".agents/skills/g-setup/scripts/setup_workspace.py"
+    course = tmp_path / "자료 구조"
+    course.mkdir()
+    draft = tmp_path / "draft.md"
+    draft.write_text("# 자료 구조\n\n- 시험: 중간고사\n", encoding="utf-8")
+
+    command = [sys.executable, str(script), str(course)]
+    subprocess.run([*command, "--study-draft", str(draft)], check=True)
+    assert (course / "STUDY.md").read_bytes() == draft.read_bytes()
+
+    subprocess.run(command, check=True)
+    assert (course / "STUDY.md").read_bytes() == draft.read_bytes()
+    assert [item.name for item in course.iterdir()] == ["STUDY.md"]
 
 
 def test_codex_keeps_only_allowed_keys_and_rewrites_paths(tmp_path, fake_skills):
@@ -108,3 +127,29 @@ def test_linked_claude_md_gets_single_stable_block(tmp_path, fake_skills):
     assert (tmp_path / "CLAUDE.md").is_symlink()
     assert (tmp_path / "AGENTS.md").read_bytes() == before
     assert before.decode().count(BEGIN) == 1
+
+
+def test_missing_target_is_rejected(tmp_path, fake_skills):
+    make_skill(fake_skills, "demo")
+    with pytest.raises(SystemExit):
+        cli.init(tmp_path / "typo", ["claude"])
+    assert not (tmp_path / "typo").exists()
+
+
+def test_link_or_file_in_managed_slot_is_replaced(tmp_path, fake_skills):
+    make_skill(fake_skills, "linked")
+    make_skill(fake_skills, "filed")
+    root = tmp_path / ".claude/skills"
+    root.mkdir(parents=True)
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    (elsewhere / "mine.md").write_text("내 파일\n", encoding="utf-8")
+    (root / "g-linked").symlink_to(elsewhere, target_is_directory=True)
+    (root / "g-filed").write_text("파일\n", encoding="utf-8")
+
+    cli.init(tmp_path, ["claude"])
+
+    for name in ("g-linked", "g-filed"):
+        assert not (root / name).is_symlink()
+        assert (root / name / "SKILL.md").is_file()
+    assert (elsewhere / "mine.md").read_text(encoding="utf-8") == "내 파일\n"
