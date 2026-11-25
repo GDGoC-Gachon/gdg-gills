@@ -215,14 +215,17 @@ td{border-bottom:1px solid var(--line)}
 .timeline li:not(:last-child) .tl-body::after{content:"";position:absolute;left:20px;top:.5em;bottom:-.5em;width:1px;background:var(--line)}
 .timeline .done .tl-body::before{background:var(--ok);border-color:var(--ok)}
 .timeline .doing .tl-body::before{background:var(--accent);border-color:var(--accent)}
-.flowchart svg{display:block;width:calc(var(--w) * var(--scale));max-width:none;height:auto;font-family:var(--font)}
-.flowchart .node{fill:var(--bg);stroke:var(--line-2);stroke-width:1}
-.flowchart .node.start,.flowchart .node.end{fill:var(--soft);stroke:none}
-.flowchart .node.decision{stroke:var(--accent);stroke-width:1.5}
-.flowchart .node-label{fill:var(--ink);font-size:14px}
-.flowchart .edge{fill:none;stroke:var(--ink-3);stroke-width:1;stroke-linejoin:round}
-.flowchart .arrow{fill:var(--ink-3)}
-.flowchart .edge-label{fill:var(--ink-2);font-size:12px;stroke:var(--bg);stroke-width:4;paint-order:stroke}
+/* Mermaid가 그리는 순서도, 컴포넌트, 시퀀스. 색은 아래 MM_CSS가 토큰으로 입힌다 */
+.mm{margin:0}
+.mm svg{display:block;width:calc(var(--mw) * var(--scale) * var(--fit, 1));max-width:none;height:auto}
+/* 넘치면 글자가 11px 안팎이 될 때까지만 줄이고(--fit), 그래도 넘치면 옆으로 밀어서 본다 */
+.mm.can-scroll::before{content:"옆으로 밀어서 보기 →";display:block;position:sticky;left:0;margin-bottom:10px;font-size:12px;color:var(--ink-3)}
+.mm.can-scroll:not(.at-end){-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 36px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 36px),transparent)}
+.js pre.mermaid{margin:0;padding:0;background:none;color:transparent;font-size:0;line-height:0;overflow:visible}
+html:not(.js) pre.mermaid,.mm.failed pre.mermaid{display:none}
+/* 그리는 동안에는 숨은 챕터도 폭을 가져야 Mermaid가 글자를 잴 수 있다 */
+.js.mm-measure .chapter:not(.active){display:block;height:0;overflow:hidden;visibility:hidden}
+.mm-text{margin:0;padding-left:1.4em;color:var(--ink-2)}
 .data ol{margin:0;padding-left:1.4em;color:var(--ink-2)}
 
 .pager{max-width:720px;margin:80px auto 0;padding-top:18px;border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:24px}
@@ -287,7 +290,9 @@ body.blanked .blank{display:block}
   .scroll{overflow:visible}
   tr,figure,.callout,.check,.sources li,.flow li,.tl-body{break-inside:avoid}
   .plot svg{min-width:0}
-  .flowchart svg{width:var(--w);max-width:100%}
+  .mm svg{width:var(--mw);max-width:100%}
+  .mm.can-scroll::before{display:none}
+  .mm.can-scroll{-webkit-mask-image:none!important;mask-image:none!important}
 }
 </style>
 </head>
@@ -357,7 +362,6 @@ body.blanked .blank{display:block}
 <p class="eyebrow"><span class="n"><b>04</b> / 08</span><span>진행 내용</span></p>
 <h2 id="ch-4-t" tabindex="-1">알림</h2>
 <p>키워드를 저장하는 부분까지 만들었다. 새 분실물이 등록될 때 알림을 보내는 부분이 남았다.</p>
-<figure class="diagram"><figcaption>새 분실물이 등록될 때 알림이 가는 순서</figcaption><div class="flowchart scroll" tabindex="0"><svg viewBox="-8 -8 335 732" style="--w:335px" role="img" aria-label="새 분실물이 등록될 때 알림이 가는 순서"><defs><marker id="fc1" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto"><path class="arrow" d="M0,0 L8,4 L0,8 z"/></marker></defs><path class="edge" d="M103.0,46.0 V105.0" marker-end="url(#fc1)"/><path class="edge" d="M103.0,202.0 V261.0" marker-end="url(#fc1)"/><path class="edge" d="M103.0,202.0 V224.0 H242.0 V380.0 H265.0 V506.0 H292.0 V632.0 H229.0 V669.0" marker-end="url(#fc1)"/><path class="edge" d="M103.0,358.0 V417.0" marker-end="url(#fc1)"/><path class="edge" d="M103.0,358.0 V380.0 H229.0 V506.0 H166.0 V543.0" marker-end="url(#fc1)"/><path class="edge" d="M103.0,484.0 V506.0 H166.0 V543.0" marker-end="url(#fc1)"/><path class="edge" d="M166.0,610.0 V632.0 H229.0 V669.0" marker-end="url(#fc1)"/><rect class="node start" x="13.0" y="0.0" width="180" height="46" rx="23.0"/><text class="node-label" x="103.0" y="28.0" text-anchor="middle"><tspan x="103.0" dy="0">분실물 등록</tspan></text><polygon class="node decision" points="103.0,106.0 206.0,154.0 103.0,202.0 0.0,154.0"/><text class="node-label" x="103.0" y="149.0" text-anchor="middle"><tspan x="103.0" dy="0">키워드가 맞는</tspan><tspan x="103.0" dy="20">사람이 있나?</tspan></text><polygon class="node decision" points="103.0,262.0 206.0,310.0 103.0,358.0 0.0,310.0"/><text class="node-label" x="103.0" y="305.0" text-anchor="middle"><tspan x="103.0" dy="0">브라우저 알림을</tspan><tspan x="103.0" dy="20">허용했나?</tspan></text><rect class="node step" x="13.0" y="418.0" width="180" height="66" rx="6"/><text class="node-label" x="103.0" y="446.0" text-anchor="middle"><tspan x="103.0" dy="0">브라우저 알림을</tspan><tspan x="103.0" dy="20">띄운다</tspan></text><rect class="node step" x="76.0" y="544.0" width="180" height="66" rx="6"/><text class="node-label" x="166.0" y="572.0" text-anchor="middle"><tspan x="166.0" dy="0">앱 안의 알림 목록에</tspan><tspan x="166.0" dy="20">넣는다</tspan></text><rect class="node end" x="139.0" y="670.0" width="180" height="46" rx="23.0"/><text class="node-label" x="229.0" y="698.0" text-anchor="middle"><tspan x="229.0" dy="0">끝</tspan></text><text class="edge-label" x="111.0" y="238.0" text-anchor="start">예</text><text class="edge-label" x="113.0" y="218.0" text-anchor="start">아니오</text><text class="edge-label" x="111.0" y="394.0" text-anchor="start">예</text><text class="edge-label" x="113.0" y="374.0" text-anchor="start">아니오</text></svg></div><details class="data"><summary>글로 보기</summary><ol><li>분실물 등록 다음 키워드가 맞는 사람이 있나?</li><li>키워드가 맞는 사람이 있나? 다음 브라우저 알림을 허용했나? (예)</li><li>키워드가 맞는 사람이 있나? 다음 끝 (아니오)</li><li>브라우저 알림을 허용했나? 다음 브라우저 알림을 띄운다 (예)</li><li>브라우저 알림을 허용했나? 다음 앱 안의 알림 목록에 넣는다 (아니오)</li><li>브라우저 알림을 띄운다 다음 앱 안의 알림 목록에 넣는다</li><li>앱 안의 알림 목록에 넣는다 다음 끝</li></ol></details></figure>
 <div class="callout warn"><span class="label">막힌 곳</span><p>브라우저 알림은 사용자가 허용해야 뜬다. 허용하지 않은 사람에게는 앱 안의 알림 목록만 보여 주기로 했다.</p></div>
 <blockquote><p>알림이 안 와도 목록에서 확인할 수 있으면 발표 시연에는 충분하다.</p><p><sup class="cite"><a href="#src-minutes" aria-label="출처 1">[1]</a></sup></p></blockquote>
 <figure class="chart"><figcaption>주차별 완료한 작업 수 (누적)<span class="unit">단위: 개</span></figcaption><ul class="legend for-line"><li><i class="s1"></i>계획</li><li><i class="s2"></i>실제</li></ul><div class="plot scroll" tabindex="0"><svg viewBox="0 0 720 300" role="img" aria-label="주차별 완료한 작업 수 (누적)"><line class="grid" x1="28" x2="684" y1="266.0" y2="266.0"/><text class="tick" x="20" y="270.0" text-anchor="end">0</text><line class="grid" x1="28" x2="684" y1="203.0" y2="203.0"/><text class="tick" x="20" y="207.0" text-anchor="end">5</text><line class="grid" x1="28" x2="684" y1="140.0" y2="140.0"/><text class="tick" x="20" y="144.0" text-anchor="end">10</text><line class="grid" x1="28" x2="684" y1="77.0" y2="77.0"/><text class="tick" x="20" y="81.0" text-anchor="end">15</text><line class="grid" x1="28" x2="684" y1="14.0" y2="14.0"/><text class="tick" x="20" y="18.0" text-anchor="end">20</text><text class="tick" x="28.0" y="290" text-anchor="middle">1주차</text><text class="tick" x="159.2" y="290" text-anchor="middle">2주차</text><text class="tick" x="290.4" y="290" text-anchor="middle">3주차</text><text class="tick" x="421.6" y="290" text-anchor="middle">4주차</text><text class="tick" x="552.8" y="290" text-anchor="middle">5주차</text><text class="tick" x="684.0" y="290" text-anchor="middle">6주차</text><polyline class="line s1" points="28.0,240.8 159.2,203.0 290.4,165.2 421.6,114.8 552.8,64.4 684.0,14.0"/><polyline class="line s2" points="28.0,253.4 159.2,215.6 290.4,165.2 421.6,140.0 552.8,102.2 684.0,77.0"/><circle class="pt s1" cx="28.0" cy="240.8" r="4"><title>1주차, 계획: 2개</title></circle><circle class="pt s1" cx="159.2" cy="203.0" r="4"><title>2주차, 계획: 5개</title></circle><circle class="pt s1" cx="290.4" cy="165.2" r="4"><title>3주차, 계획: 8개</title></circle><circle class="pt s1" cx="421.6" cy="114.8" r="4"><title>4주차, 계획: 12개</title></circle><circle class="pt s1" cx="552.8" cy="64.4" r="4"><title>5주차, 계획: 16개</title></circle><circle class="pt s1 end" cx="684.0" cy="14.0" r="4"><title>6주차, 계획: 20개</title></circle><text class="end-label" x="694.0" y="18.0">20</text><circle class="pt s2" cx="28.0" cy="253.4" r="4"><title>1주차, 실제: 1개</title></circle><circle class="pt s2" cx="159.2" cy="215.6" r="4"><title>2주차, 실제: 4개</title></circle><circle class="pt s2" cx="290.4" cy="165.2" r="4"><title>3주차, 실제: 8개</title></circle><circle class="pt s2" cx="421.6" cy="140.0" r="4"><title>4주차, 실제: 10개</title></circle><circle class="pt s2" cx="552.8" cy="102.2" r="4"><title>5주차, 실제: 13개</title></circle><circle class="pt s2 end" cx="684.0" cy="77.0" r="4"><title>6주차, 실제: 15개</title></circle><text class="end-label" x="694.0" y="81.0">15</text></svg></div><details class="data"><summary>표로 보기</summary><div class="scroll" tabindex="0"><table><thead><tr><th scope="col">항목</th><th scope="col">계획</th><th scope="col">실제</th></tr></thead><tbody><tr><td>1주차</td><td>2</td><td>1</td></tr><tr><td>2주차</td><td>5</td><td>4</td></tr><tr><td>3주차</td><td>8</td><td>8</td></tr><tr><td>4주차</td><td>12</td><td>10</td></tr><tr><td>5주차</td><td>16</td><td>13</td></tr><tr><td>6주차</td><td>20</td><td>15</td></tr></tbody></table></div></details></figure>
@@ -404,6 +408,7 @@ body.blanked .blank{display:block}
 </div>
 <div class="blank" id="blank" aria-hidden="true"></div>
 <p class="sr" id="live" aria-live="polite"></p>
+
 <script>
 (function () {
   'use strict';
@@ -433,6 +438,7 @@ body.blanked .blank{display:block}
     $('btn-prev').disabled = $('p-prev').disabled = cur === 0;
     $('btn-next').disabled = $('p-next').disabled = cur === total - 1;
     $('live').textContent = label + ' ' + title;
+    mmFit();
     if (!opts.keepHash) history.replaceState(null, '', '#' + chapters[cur].id);
     if (!opts.keepScroll) {
       window.scrollTo(0, 0);
@@ -538,6 +544,91 @@ body.blanked .blank{display:block}
   $('btn-print').onclick = function () { window.print(); };
 
   if (!go(location.hash)) show(0, { keepHash: true });
+
+  // Mermaid 그림: 색은 토큰(CSS 변수)으로 입혀 다크 테마와 인쇄에서 다시 그리지 않아도 된다
+  // 색에 뜻을 둔다: 파랑은 시작과 사람, 노랑은 판단과 메모, 초록은 끝. 옅은 바탕은 토큰을 배경색과 섞어 만든다
+  function tint(token, amount) { return 'color-mix(in srgb,var(' + token + ') ' + amount + '%,var(--bg))'; }
+  var MM_CSS = [
+    '.node .label-container,.node rect,.node polygon,.node path{fill:var(--bg)!important;stroke:var(--line-2)!important;stroke-width:1px!important;filter:none!important}',
+    '.node rect.label-container{rx:6px;ry:6px}',
+    '.node.term .label-container,.node.term rect,.node.term path{fill:' + tint('--accent', 12) + '!important;stroke:' + tint('--accent', 55) + '!important}',
+    '.node.done .label-container,.node.done rect,.node.done path{fill:' + tint('--ok', 14) + '!important;stroke:' + tint('--ok', 60) + '!important}',
+    '.node.ask polygon,.node.ask .label-container{fill:' + tint('--warn', 14) + '!important;stroke:var(--warn)!important}',
+    '.node.store .label-container,.node.store path{fill:' + tint('--warn', 12) + '!important;stroke:' + tint('--warn', 80) + '!important}',
+    '.node.ext .label-container,.node.ext rect{stroke-dasharray:4 3}',
+    '.nodeLabel,.nodeLabel p{color:var(--ink)!important;font-size:14px!important;line-height:1.45;word-break:keep-all}',
+    '.flowchart-link{stroke:var(--ink-3)!important;stroke-width:1px!important}',
+    '.marker,.arrowMarkerPath{fill:var(--ink-3)!important;stroke:var(--ink-3)!important}',
+    '.edgeLabel,.edgeLabel p,.labelBkg{background:var(--bg)!important;color:var(--ink-2)!important;font-size:12px!important}',
+    '.edgeLabel p{padding:0 5px}',
+    // 묶음은 반투명이라 겹칠수록 조금씩 짙어진다
+    '.cluster rect{fill:color-mix(in srgb,var(--accent) 5%,transparent)!important;stroke:' + tint('--accent', 30) + '!important;stroke-width:1px!important;rx:10px;ry:10px;filter:none!important}',
+    '.cluster-label,.cluster-label span,.cluster-label p{color:var(--accent)!important;font-size:12px!important;font-weight:700}',
+    '.actor{fill:' + tint('--accent', 12) + '!important;stroke:' + tint('--accent', 55) + '!important;stroke-width:1px!important;filter:none!important;rx:6px;ry:6px}',
+    'text.actor,text.actor tspan{fill:var(--ink)!important;font-size:14px!important;font-weight:700}',
+    '.actor-line{stroke:var(--line-2)!important;stroke-width:1px!important}',
+    '.messageLine0,.messageLine1{stroke:var(--ink-3)!important;stroke-width:1px!important}',
+    '.messageText{fill:var(--ink)!important;stroke:none!important;font-size:13px!important}',
+    '[id$="arrowhead"] path{fill:var(--ink-3)!important;stroke:var(--ink-3)!important}',
+    '.note{fill:' + tint('--warn', 16) + '!important;stroke:none!important}',
+    '.noteText,.noteText tspan{fill:var(--ink)!important;font-size:12.5px!important}',
+    '.sequenceNumber{fill:var(--bg)!important;font-size:12px!important;font-weight:700}',
+    '[id$="sequencenumber"] circle{fill:var(--accent)!important;stroke:none!important}'
+  ].join('');
+  // 보이는 그림마다: 넘치면 가장 작은 글자가 11px이 되는 0.92배까지 줄이고, 그래도 넘치면 밀어서 보라는 표시를 단다
+  function mmFit() {
+    [].forEach.call(document.querySelectorAll('.mm'), function (mm) {
+      var svg = mm.querySelector('svg'), room = mm.clientWidth;
+      var wide = svg && parseFloat(svg.style.getPropertyValue('--mw'));
+      if (!wide || !room) return;
+      svg.style.setProperty('--fit', Math.min(1, Math.max(0.92, room / wide)));
+      mm.classList.toggle('can-scroll', mm.scrollWidth > room + 1);
+      mm.classList.toggle('at-end', mm.scrollLeft + room >= mm.scrollWidth - 2);
+    });
+  }
+  var ready = Promise.resolve();
+  if (window.mermaid && document.querySelector('pre.mermaid')) {
+    root.classList.add('mm-measure');
+    // 좁은 화면에서는 옆으로 흐르는 그림을 위에서 아래로 바꾸고 시퀀스의 간격을 줄인다
+    var narrow = window.innerWidth <= 640;
+    try {
+      mermaid.initialize({
+        startOnLoad: false, securityLevel: 'strict', suppressErrorRendering: true, theme: 'base', look: 'classic',
+        themeVariables: { fontFamily: getComputedStyle(body).fontFamily, fontSize: '14px', primaryColor: '#ffffff',
+          primaryBorderColor: '#C8C8C8', primaryTextColor: '#1E1E1E', lineColor: '#767676', noteBkgColor: '#F0F0F0', noteBorderColor: '#F0F0F0' },
+        flowchart: { curve: 'basis', nodeSpacing: narrow ? 20 : 44, rankSpacing: narrow ? 44 : 52, padding: narrow ? 8 : 14, wrappingWidth: narrow ? 150 : 210, useMaxWidth: false, htmlLabels: true, subGraphTitleMargin: { top: 6, bottom: 14 } },
+        sequence: { useMaxWidth: false, mirrorActors: false, actorMargin: narrow ? 18 : 56, messageMargin: 38, boxMargin: 6, boxTextMargin: 6, noteMargin: 10, height: 44, width: narrow ? 104 : 140 },
+        themeCSS: MM_CSS
+      });
+      // 하나씩 그려서, 하나가 실패해도 나머지는 그리고 크기를 맞춘다
+      [].forEach.call(document.querySelectorAll('pre.mermaid'), function (pre) {
+        if (narrow) pre.textContent = pre.textContent.replace(/^(\s*(?:flowchart|direction)) LR$/gm, '$1 TD');
+        ready = ready.then(function () { return mermaid.run({ nodes: [pre] }); }).then(function () {
+          var svg = pre.querySelector('svg'), box = svg && svg.viewBox.baseVal;
+          if (!svg) throw new Error('no svg');
+          svg.style.setProperty('--mw', (box && box.width ? box.width : svg.getBoundingClientRect().width) + 'px');
+          svg.removeAttribute('width'); svg.removeAttribute('height'); svg.style.maxWidth = '';
+        }).catch(function () {
+          // 그리지 못한 그림은 숨기고 글 목록을 펼쳐 내용이라도 보이게 한다
+          var figure = pre.closest('figure'), text = figure && figure.querySelector('details');
+          root.classList.add('mm-failed');
+          pre.parentNode.classList.add('failed');
+          if (text) text.open = true;
+        });
+      });
+    } catch (err) { root.classList.add('mm-failed'); }
+    ready = ready.then(function () {
+      mmFit();
+      root.classList.remove('mm-measure'); root.classList.add('mm-ready');
+      window.addEventListener('resize', mmFit);
+      [].forEach.call(document.querySelectorAll('.mm'), function (mm) { mm.addEventListener('scroll', mmFit, { passive: true }); });
+      // 그림이 들어가며 아래 내용이 밀렸으니, 주소가 가리키던 곳으로 다시 간다
+      if (location.hash && !/^#ch-\d+$/.test(location.hash)) go(location.hash);
+    });
+  } else {
+    root.classList.add('mm-ready');
+  }
+  window.reportReady = ready;
 })();
 </script>
 </body>

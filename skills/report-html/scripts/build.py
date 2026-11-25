@@ -43,6 +43,12 @@ CALLOUT = {"key": "핵심", "warn": "주의", "note": "참고"}
 STATUS = {"done": "완료", "doing": "진행 중", "todo": "예정"}
 # 차트 계열 색은 템플릿의 --c1..--c4뿐이다 (references/design-tokens.md)
 SERIES_MAX = 4
+DIAGRAMS = ("flow", "flowchart", "component", "sequence", "tree", "timeline")
+MERMAID = os.path.join(os.path.dirname(HERE), "assets", "vendor", "mermaid.tiny.js")
+MERMAID_VERSION = "12.3.0"
+# 모양별 Mermaid 표기. 뒤의 :::이름은 템플릿의 CSS가 색을 입히는 갈고리다
+MM_SHAPES = {"start": '(["%s"]):::term', "end": '(["%s"]):::done', "step": '["%s"]', "decision": '{{"%s"}}:::ask',
+             "box": '["%s"]', "db": '[("%s")]:::store', "actor": '(["%s"]):::term', "external": '["%s"]:::ext'}
 IMAGE_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif",
                ".webp": "image/webp", ".svg": "image/svg+xml"}
 IMAGE_LIMIT = 5 * 1024 * 1024
@@ -79,132 +85,13 @@ def text_width(text, size):
     return sum(size if ord(c) > 0x2E7F else size * 0.56 for c in text)
 
 
-def wrap(label, limit, size):
-    lines, cur = [], ""
-    for word in label.split():
-        trial = (cur + " " + word).strip()
-        if cur and text_width(trial, size) > limit:
-            lines.append(cur)
-            cur = word
-        else:
-            cur = trial
-    lines.append(cur)
-    out = []
-    for line in lines:
-        while text_width(line, size) > limit and len(line) > 1:
-            cut = len(line) - 1
-            while cut > 1 and text_width(line[:cut], size) > limit:
-                cut -= 1
-            out.append(line[:cut])
-            line = line[cut:]
-        out.append(line)
-    return out
+MM_CODES = str.maketrans({"#": "#35;", '"': "#quot;", "<": "#lt;", ">": "#gt;", ";": "#59;", ":": "#58;", "|": "#124;", "`": "#96;",
+                          "%": "#37;", "&": "#38;"})
 
 
-def flow_layout(nodes, edges):
-    """위에서 아래로 층을 나눠 놓는다. 돌아오는 화살표(순환)는 층을 정할 때 뺀다.
-    반환: 노드 좌표, 앞으로 가는 화살표의 경유점, 돌아오는 화살표 번호, 노드가 놓인 층 높이의 절반."""
-    gap_x, gap_y = 36, 60
-    out = {n: [] for n in nodes}
-    for i, (u, v) in enumerate(edges):
-        out[u].append((i, v))
-    state, back, order = {}, set(), []
-
-    def visit(u):
-        state[u] = 1
-        order.append(u)
-        for i, v in out[u]:
-            if state.get(v) == 1:
-                back.add(i)
-            elif v not in state:
-                visit(v)
-        state[u] = 2
-
-    for n in nodes:
-        if n not in state:
-            visit(n)
-    forward = [(i, u, v) for i, (u, v) in enumerate(edges) if i not in back]
-    rank = {n: 0 for n in nodes}
-    for _ in nodes:  # 가장 긴 경로: 노드 수만큼 돌면 수렴한다
-        for _, u, v in forward:
-            rank[v] = max(rank[v], rank[u] + 1)
-    layers = [[] for _ in range(max(rank.values()) + 1)]
-    for n in order:
-        layers[rank[n]].append(n)
-    size = dict(nodes)
-    up, down, chains = {n: [] for n in nodes}, {n: [] for n in nodes}, {}
-    for i, u, v in forward:
-        chain, prev = [u], u
-        for r in range(rank[u] + 1, rank[v]):  # 층을 건너뛰는 화살표가 노드를 지나지 않게 빈 자리를 잡는다
-            dummy = ("via", i, r)
-            size[dummy] = (0, 0)
-            up[dummy], down[dummy] = [], []
-            layers[r].append(dummy)
-            down[prev].append(dummy)
-            up[dummy].append(prev)
-            chain.append(dummy)
-            prev = dummy
-        down[prev].append(v)
-        up[v].append(prev)
-        chain.append(v)
-        chains[i] = chain
-
-    def position(layer):
-        return {n: k for k, n in enumerate(layer)}
-
-    for sweep in range(6):  # 이웃 층의 평균 위치로 정렬해 교차를 줄인다
-        seq = range(1, len(layers)) if sweep % 2 == 0 else range(len(layers) - 2, -1, -1)
-        for r in seq:
-            ref_layer = layers[r - 1] if sweep % 2 == 0 else layers[r + 1]
-            ref, here = position(ref_layer), position(layers[r])
-            link = up if sweep % 2 == 0 else down
-
-            def key(n):
-                near = [ref[m] for m in link[n] if m in ref]
-                return (sum(near) / len(near) if near else here[n], here[n])
-
-            layers[r].sort(key=key)
-
-    # 가장 긴 경로를 줄기로 삼아 수직으로 세우고, 나머지는 줄기를 피해 옆에 놓는다
-    depth = {}
-    for layer in reversed(layers):
-        for n in layer:
-            depth[n] = 1 + max([depth[m] for m in down[n]] or [0])
-    primary = {n: max(down[n], key=lambda m: depth[m]) for n in size if down[n]}
-
-    def sep(a, b):
-        return (size[a][0] + size[b][0]) / 2 + gap_x
-
-    x = {}
-    for r, layer in enumerate(layers):
-        want, anchored = {}, {}
-        for k, n in enumerate(layer):
-            stems = [x[m] for m in up[n] if primary.get(m) == n]
-            parents = [x[m] for m in up[n]]
-            anchored[n] = bool(stems)
-            want[n] = sum(stems) / len(stems) if stems else (sum(parents) / len(parents) if parents else k * 220.0)
-        for k, n in enumerate(layer):
-            low = x[layer[k - 1]] + sep(layer[k - 1], n) if k else float("-inf")
-            if anchored[n]:
-                x[n] = max(want[n], low)
-                continue
-            high, reach = float("inf"), 0.0
-            for q in range(k + 1, len(layer)):  # 오른쪽 줄기 노드가 제자리에 설 수 있게 자리를 남긴다
-                reach += sep(layer[q - 1], layer[q])
-                if anchored[layer[q]]:
-                    high = want[layer[q]] - reach
-                    break
-            x[n] = max(low, min(want[n], high))
-    y, half, top = {}, {}, 0
-    for layer in layers:
-        height = max(size[n][1] for n in layer)
-        for n in layer:
-            y[n], half[n] = top + height / 2, height / 2
-        top += height + gap_y
-    left = min(x[n] - size[n][0] / 2 for n in x)
-    pos = {n: (x[n] - left, y[n]) for n in x}
-    routes = {i: [(pos[n][0], pos[n][1], half[n]) for n in chain] for i, chain in chains.items()}
-    return pos, routes, sorted(back), half
+def mm_text(text):
+    """Mermaid 문법을 깨는 글자를 Mermaid의 글자 코드로 바꾼다."""
+    return " ".join(text.split()).translate(MM_CODES)
 
 
 class Report:
@@ -214,7 +101,7 @@ class Report:
         self.errors = []
         self.source_no = {}
         self.cited = set()
-        self.figures = 0
+        self.uses_mermaid = False
 
     def err(self, where, message):
         self.errors.append("%s: %s" % (where, message))
@@ -550,8 +437,8 @@ class Report:
 
     def block_diagram(self, block, where):
         kind = block.get("kind")
-        if not self.one_of(kind, ("flow", "flowchart", "tree", "timeline")):
-            self.err(where + ".kind", "flow, flowchart, tree, timeline 중 하나다")
+        if not self.one_of(kind, DIAGRAMS):
+            self.err(where + ".kind", "%s 중 하나다" % ", ".join(DIAGRAMS))
             return ""
         title = self.text(block.get("title"), where + ".title", required=False)
         head = "<figcaption>%s</figcaption>" % html.escape(title) if title else ""
@@ -569,13 +456,22 @@ class Report:
         # 다섯 단계까지는 가로로, 넘으면 세로로 놓는다
         return '<ol class="flow%s" style="--n:%d">%s</ol>' % (" row" if len(steps) <= 5 else "", len(steps), "".join(rows))
 
-    def diagram_flowchart(self, block, where, title):
-        before = len(self.errors)
+    # ----- Mermaid로 그리는 다이어그램: 여기서는 문법만 만들고 배치는 Mermaid가 한다 -----
+    def mermaid(self, source, text_items, name):
+        self.uses_mermaid = True
+        listing = "".join("<li>%s</li>" % t for t in text_items)
+        return ('<div class="mm scroll" tabindex="0" role="img" aria-label="%s"><pre class="mermaid">%s</pre></div>'
+                '<noscript><ol class="mm-text">%s</ol></noscript>'
+                '<details class="data"><summary>글로 보기</summary><ol>%s</ol></details>') % (
+            html.escape(name, quote=True), html.escape("\n".join(source)), listing, listing)
+
+    def graph_parts(self, block, where, shapes, default_shape, node_limit):
+        """nodes와 edges를 검증해 (id -> (번호, 모양, 이름, 원본)), 순서, 화살표 목록으로 돌려준다."""
         nodes, order = {}, []
-        raw_nodes = self.items(block, where, "nodes")
-        if not 2 <= len(raw_nodes) <= 24:
-            self.err(where + ".nodes", "노드는 2개에서 24개까지다")
-        for i, item in enumerate(raw_nodes):
+        raw = self.items(block, where, "nodes")
+        if not 2 <= len(raw) <= node_limit:
+            self.err(where + ".nodes", "노드는 2개에서 %d개까지다" % node_limit)
+        for i, item in enumerate(raw):
             at = "%s.nodes[%d]" % (where, i)
             if not isinstance(item, dict):
                 self.err(at, "id와 label을 가진 객체여야 한다")
@@ -584,17 +480,21 @@ class Report:
             if not isinstance(nid, str) or not SOURCE_ID.match(nid) or nid in nodes:
                 self.err(at + ".id", "겹치지 않는 영문, 숫자, -, _ 문자열이어야 한다")
                 continue
-            shape = item.get("shape", "step")
-            if not self.one_of(shape, ("start", "end", "step", "decision")):
-                self.err(at + ".shape", "start, end, step, decision 중 하나다")
-                shape = "step"
+            shape = item.get("shape", default_shape)
+            if not self.one_of(shape, shapes):
+                self.err(at + ".shape", "%s 중 하나다" % ", ".join(shapes))
+                shape = default_shape
             label = self.text(item.get("label"), at + ".label")
             if len(label) > 40:
                 self.err(at + ".label", "40자까지다")
-            nodes[nid] = (shape, label)
+            nodes[nid] = ("n%d" % len(order), shape, label, item)
             order.append(nid)
         edges = []
-        for i, item in enumerate(self.items(block, where, "edges")):
+        raw_edges = block.get("edges", [])
+        if not isinstance(raw_edges, list):
+            self.err(where + ".edges", "배열이어야 한다")
+            raw_edges = []
+        for i, item in enumerate(raw_edges):
             at = "%s.edges[%d]" % (where, i)
             if not isinstance(item, dict):
                 self.err(at, "from과 to를 가진 객체여야 한다")
@@ -603,120 +503,167 @@ class Report:
             if not self.one_of(u, nodes) or not self.one_of(v, nodes) or u == v:
                 self.err(at, "from과 to는 nodes에 있는 서로 다른 id여야 한다")
                 continue
-            label = self.text(item.get("label"), at + ".label", required=nodes[u][0] == "decision")
-            if len(label) > 12:
-                self.err(at + ".label", "12자까지다")
-            edges.append((u, v, label))
+            label = self.text(item.get("label"), at + ".label", required=nodes[u][1] == "decision")
+            if len(label) > 16:
+                self.err(at + ".label", "16자까지다")
+            edges.append((u, v, label, self.flag(item.get("dashed"), at + ".dashed")))
+        return nodes, order, edges
+
+    def flag(self, value, where):
+        if value not in (None, True, False):
+            self.err(where, "true 또는 false여야 한다")
+        return value is True
+
+    def direction(self, block, where, default):
+        value = block.get("direction", default)
+        if not self.one_of(value, ("TD", "LR")):
+            self.err(where + ".direction", "TD(위에서 아래), LR(왼쪽에서 오른쪽) 중 하나다")
+            return default
+        return value
+
+    def edge_lines(self, nodes, edges):
+        lines = []
+        for u, v, label, dashed in edges:
+            arrow = "-.->" if dashed else "-->"
+            lines.append('  %s %s%s %s' % (nodes[u][0], arrow, '|"%s"|' % mm_text(label) if label else "", nodes[v][0]))
+        return lines
+
+    def edge_texts(self, nodes, edges):
+        return ["%s 다음 %s%s" % (html.escape(nodes[u][2]), html.escape(nodes[v][2]), " (%s)" % html.escape(label) if label else "")
+                for u, v, label, _ in edges]
+
+    def diagram_flowchart(self, block, where, title):
+        before = len(self.errors)
+        nodes, order, edges = self.graph_parts(block, where, ("start", "end", "step", "decision"), "step", 24)
+        if not edges:
+            self.err(where + ".edges", "화살표가 하나 이상 있어야 한다")
         for nid in order:
-            if nodes[nid][0] == "decision" and sum(1 for u, _, _ in edges if u == nid) < 2:
+            if nodes[nid][1] == "decision" and sum(1 for u, _, _, _ in edges if u == nid) < 2:
                 self.err(where, "판단 노드 %s에서 나가는 화살표가 2개 이상이어야 한다" % nid)
+        direction = self.direction(block, where, "TD")
+        if len(self.errors) > before:
+            return ""
+        lines = ["flowchart " + direction]
+        for nid in order:
+            key, shape, label, _ = nodes[nid]
+            lines.append("  " + key + MM_SHAPES[shape] % mm_text(label))
+        return self.mermaid(lines + self.edge_lines(nodes, edges), self.edge_texts(nodes, edges), title or "순서도")
+
+    def diagram_component(self, block, where, title):
+        before = len(self.errors)
+        nodes, order, edges = self.graph_parts(block, where, ("box", "db", "actor", "external"), "box", 24)
+        groups, group_order = {}, []
+        raw = block.get("groups", [])
+        if not isinstance(raw, list) or len(raw) > 8:
+            self.err(where + ".groups", "8개까지의 배열이어야 한다")
+            raw = []
+        for i, item in enumerate(raw):
+            at = "%s.groups[%d]" % (where, i)
+            gid = item.get("id") if isinstance(item, dict) else None
+            if not isinstance(gid, str) or not SOURCE_ID.match(gid) or gid in groups or gid in nodes:
+                self.err(at + ".id", "노드나 다른 묶음과 겹치지 않는 영문, 숫자, -, _ 문자열이어야 한다")
+                continue
+            label = self.text(item.get("label"), at + ".label")
+            if len(label) > 30:
+                self.err(at + ".label", "30자까지다")
+            groups[gid] = ("g%d" % len(group_order), label, item.get("parent"))
+            group_order.append(gid)
+        for gid in group_order:  # 묶음 안의 묶음은 3단계까지
+            depth, cur, seen = 1, groups[gid][2], {gid}
+            while cur is not None:
+                if not self.one_of(cur, groups) or cur in seen:
+                    self.err("%s.groups(%s).parent" % (where, gid), "groups에 있는 다른 묶음이어야 하고, 서로를 품을 수 없다")
+                    break
+                seen.add(cur)
+                depth, cur = depth + 1, groups[cur][2]
+            if depth > 3:
+                self.err("%s.groups(%s)" % (where, gid), "묶음은 3단계까지 겹칠 수 있다")
+        member = {}
+        for nid in order:
+            group = nodes[nid][3].get("group")
+            if group is not None and not self.one_of(group, groups):
+                self.err("%s.nodes(%s).group" % (where, nid), "groups에 있는 id여야 한다")
+            member[nid] = group if self.one_of(group, groups) else None
+        for gid in group_order:
+            if not any(member[n] == gid for n in order) and not any(groups[g][2] == gid for g in group_order):
+                self.err("%s.groups(%s)" % (where, gid), "묶음에는 노드나 다른 묶음이 하나 이상 들어 있어야 한다")
+        direction = self.direction(block, where, "LR")
         if len(self.errors) > before:
             return ""
 
-        font, line = 14, 20
-        boxes, lines = {}, {}
-        for nid in order:
-            shape, label = nodes[nid]
-            lines[nid] = wrap(label, 116 if shape == "decision" else 148, font)
-            count = len(lines[nid])
-            height = count * line + (56 if shape == "decision" else 26)
-            # 마름모는 위아래로 갈수록 좁아지므로, 첫 줄과 끝 줄이 들어가게 줄 수에 맞춰 넓힌다
-            wide = max(200, math.ceil(120 * (10 * count + 28) / 28)) if shape == "decision" else 180
-            boxes[nid] = (wide, max(height, 46))
-        # 맨 위에 올 순서: start 노드, 들어오는 화살표가 없는 노드, 나머지 (같으면 적힌 순서)
-        targets = {v for _, v, _ in edges}
-        seq = sorted(order, key=lambda n: (nodes[n][0] != "start", n in targets))
-        pos, routes, back, half = flow_layout({n: boxes[n] for n in seq}, [(u, v) for u, v, _ in edges])
+        def emit(parent, indent):
+            out = []
+            for nid in order:
+                if member[nid] == parent:
+                    key, shape, label, _ = nodes[nid]
+                    out.append(indent + key + MM_SHAPES[shape] % mm_text(label))
+            for gid in group_order:
+                if groups[gid][2] == parent:
+                    out.append('%ssubgraph %s["%s"]' % (indent, groups[gid][0], mm_text(groups[gid][1])))
+                    out.append("%s  direction %s" % (indent, direction))
+                    out.extend(emit(gid, indent + "  "))
+                    out.append(indent + "end")
+            return out
 
-        self.figures += 1
-        arrow = "fc%d" % self.figures
-        right = max(pos[n][0] + boxes[n][0] / 2 for n in order)
-        bottom = max(pos[n][1] + boxes[n][1] / 2 for n in order)
-        out, labels = [], []
-        # 같은 층의 노드끼리 꺾이는 높이를 엇갈리게 해 가로선이 겹쳐 보이지 않게 한다
-        slot = {}
-        for nid in sorted(order, key=lambda n: (pos[n][1], pos[n][0])):
-            slot[nid] = sum(1 for m in slot if pos[m][1] == pos[nid][1]) % 3
+        texts = ["%s: %s" % (html.escape(groups[g][1]), ", ".join(html.escape(nodes[n][2]) for n in order if member[n] == g) or "비어 있음")
+                 for g in group_order]
+        lines = ["flowchart " + direction] + emit(None, "  ") + self.edge_lines(nodes, edges)
+        return self.mermaid(lines, texts + self.edge_texts(nodes, edges), title or "컴포넌트 다이어그램")
 
-        def side(nid, dx, top):
-            """노드 가운데에서 dx만큼 옆으로 간 위(또는 아래) 변의 y. 마름모는 변이 기울어 있다."""
-            (cx, cy), (w, h) = pos[nid], boxes[nid]
-            reach = h / 2 * (1 - abs(dx) / (w / 2)) if nodes[nid][0] == "decision" else h / 2
-            return cy - reach if top else cy + reach
-
-        bends = {}
-        for i, (u, _, _) in enumerate(edges):
-            if i in routes and abs(routes[i][1][0] - routes[i][0][0]) > 0.5:
-                key = (u, routes[i][1][0] > routes[i][0][0])
-                bends[key] = bends.get(key, 0) + 1
-        for i, (u, v, label) in enumerate(edges):
-            if i in routes:
-                pts = routes[i]
-                x0, y0 = pts[0][0], pts[0][1] + boxes[u][1] / 2
-                x1, y1 = pts[-1][0], pts[-1][1] - boxes[v][1] / 2
-                path, px, py = ["M%.1f,%.1f" % (x0, y0)], x0, y0
-                stops = [(qx, qy) for qx, qy, _ in pts[1:-1]] + [(x1, y1)]
-                for k, (qx, qy) in enumerate(stops):
-                    if abs(qx - px) > 0.5:
-                        # 꺾는 곳은 지나온 층 바로 아래의 틈이다
-                        mid = pts[k][1] + pts[k][2] + 22 + 8 * slot[u]
-                        path.append("V%.1f H%.1f" % (mid, qx))
-                        if k == 0 and label and bends[(u, qx > px)] > 1:
-                            # 같은 쪽으로 여럿이 갈리면 이름을 각자 내려가는 자리 옆에 둔다
-                            labels.append((qx + 7, mid + 15, "start", label))
-                        elif k == 0 and label:
-                            labels.append((px + (10 if qx > px else -10), mid - 6, "start" if qx > px else "end", label))
-                    elif k == 0 and label:
-                        # 곧장 내려가는 화살표의 이름은 형제가 꺾이는 가로선 아래에 둔다
-                        labels.append((px + 8, pts[0][1] + pts[0][2] + 36 + 8 * slot[u], "start", label))
-                    px, py = qx, qy
-                    if k == len(stops) - 1:
-                        path.append("V%.1f" % (qy - 1))
-                out.append('<path class="edge" d="%s" marker-end="url(#%s)"/>' % (" ".join(path), arrow))
-            else:
-                # 돌아오는 화살표: 출발 노드 아래 틈으로 나가 오른쪽 바깥을 돌고, 도착 노드 위 틈으로 들어간다
-                n = back.index(i)
-                lane = right + 26 + 16 * n
-                dx0, dx1 = boxes[u][0] / 4, boxes[v][0] / 4
-                x0, y0 = pos[u][0] + dx0, side(u, dx0, False)
-                x1, y1 = pos[v][0] + dx1, side(v, dx1, True)
-                below = pos[u][1] + half[u] + 12 + 5 * (n % 3)
-                above = pos[v][1] - half[v] - 12 - 5 * (n % 3)
-                out.append('<path class="edge" d="M%.1f,%.1f V%.1f H%.1f V%.1f H%.1f V%.1f" marker-end="url(#%s)"/>' % (
-                    x0, y0, below, lane, above, x1, y1 - 1, arrow))
-                if label:
-                    labels.append((x0 + 8, below - 5, "start", label))
-        width = right + (26 + 16 * len(back) if back else 0)
-        for nid in order:
-            shape, _ = nodes[nid]
-            (cx, cy), (w, h) = pos[nid], boxes[nid]
-            if shape == "decision":
-                out.append('<polygon class="node decision" points="%.1f,%.1f %.1f,%.1f %.1f,%.1f %.1f,%.1f"/>' % (
-                    cx, cy - h / 2, cx + w / 2, cy, cx, cy + h / 2, cx - w / 2, cy))
-            else:
-                out.append('<rect class="node %s" x="%.1f" y="%.1f" width="%d" height="%d" rx="%s"/>' % (
-                    shape, cx - w / 2, cy - h / 2, w, h, "%.1f" % (h / 2) if shape in ("start", "end") else "6"))
-            first = cy - (len(lines[nid]) - 1) * line / 2 + 5
-            out.append('<text class="node-label" x="%.1f" y="%.1f" text-anchor="middle">%s</text>' % (cx, first, "".join(
-                '<tspan x="%.1f" dy="%d">%s</tspan>' % (cx, line if k else 0, html.escape(text))
-                for k, text in enumerate(lines[nid]))))
-        for lx, ly, anchor, label in labels:
-            out.append('<text class="edge-label" x="%.1f" y="%.1f" text-anchor="%s">%s</text>' % (lx, ly, anchor, html.escape(label)))
-        pad, head = 8, 30 if back else 8
-        spans = [(lx - text_width(t, 12), lx) if anchor == "end" else (lx, lx + text_width(t, 12)) for lx, _, anchor, t in labels]
-        left = min([0] + [a for a, _ in spans])
-        width = max([width] + [b for _, b in spans]) - left
-        svg = ('<svg viewBox="%d %d %.0f %.0f" style="--w:%.0fpx" role="img" aria-label="%s"><defs><marker id="%s" '
-               'viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto">'
-               '<path class="arrow" d="M0,0 L8,4 L0,8 z"/></marker></defs>%s</svg>') % (
-            left - pad, -head, width + pad * 2, bottom + pad + head, width + pad * 2,
-            html.escape(title or "순서도", quote=True),
-            arrow, "".join(out))
-        steps = "".join("<li>%s 다음 %s%s</li>" % (
-            html.escape(nodes[u][1]), html.escape(nodes[v][1]), " (%s)" % html.escape(label) if label else "")
-            for u, v, label in edges)
-        return ('<div class="flowchart scroll" tabindex="0">%s</div><details class="data"><summary>글로 보기</summary>'
-                "<ol>%s</ol></details>") % (svg, steps)
+    def diagram_sequence(self, block, where, title):
+        before = len(self.errors)
+        people, order = {}, []
+        raw = self.items(block, where, "participants")
+        if not 2 <= len(raw) <= 8:
+            self.err(where + ".participants", "참여자는 2명에서 8명까지다")
+        for i, item in enumerate(raw):
+            at = "%s.participants[%d]" % (where, i)
+            pid = item.get("id") if isinstance(item, dict) else None
+            if not isinstance(pid, str) or not SOURCE_ID.match(pid) or pid in people:
+                self.err(at + ".id", "겹치지 않는 영문, 숫자, -, _ 문자열이어야 한다")
+                continue
+            label = self.text(item.get("label"), at + ".label")
+            if len(label) > 20:
+                self.err(at + ".label", "20자까지다")
+            people[pid] = ("p%d" % len(order), label)
+            order.append(pid)
+        lines = ["sequenceDiagram"] + ["  participant %s as %s" % (people[p][0], mm_text(people[p][1])) for p in order]
+        if self.flag(block.get("numbered"), where + ".numbered"):
+            lines.insert(1, "  autonumber")
+        texts = []
+        messages = self.items(block, where, "messages")
+        if len(messages) > 30:
+            self.err(where + ".messages", "30개까지다")
+        for i, item in enumerate(messages):
+            at = "%s.messages[%d]" % (where, i)
+            if not isinstance(item, dict):
+                self.err(at, "객체여야 한다")
+                continue
+            text = self.text(item.get("text"), at + ".text")
+            if len(text) > 40:
+                self.err(at + ".text", "40자까지다")
+            kind = item.get("kind", "call")
+            if kind == "note":
+                over = item.get("over")
+                if not isinstance(over, list) or not 1 <= len(over) <= 2 or not all(self.one_of(o, people) for o in over):
+                    self.err(at + ".over", "participants에 있는 id 한두 개의 배열이어야 한다")
+                    continue
+                lines.append("  Note over %s: %s" % (",".join(people[o][0] for o in over), mm_text(text)))
+                texts.append("(%s) %s" % (", ".join(html.escape(people[o][1]) for o in over), html.escape(text)))
+                continue
+            if not self.one_of(kind, ("call", "reply")):
+                self.err(at + ".kind", "call, reply, note 중 하나다")
+                continue
+            u, v = item.get("from"), item.get("to")
+            if not self.one_of(u, people) or not self.one_of(v, people):
+                self.err(at, "from과 to는 participants에 있는 id여야 한다")
+                continue
+            lines.append("  %s%s%s: %s" % (people[u][0], "-->>" if kind == "reply" else "->>", people[v][0], mm_text(text)))
+            texts.append("%s가 %s에게: %s%s" % (html.escape(people[u][1]), html.escape(people[v][1]), html.escape(text),
+                                              " (응답)" if kind == "reply" else ""))
+        if len(self.errors) > before:
+            return ""
+        return self.mermaid(lines, texts, title or "시퀀스 다이어그램")
 
     def diagram_tree(self, block, where, title):
         count = [0]
@@ -821,6 +768,18 @@ class Report:
             if not many and seen.get(role, 0) > 1:
                 self.err("chapters", "%s(%s) 챕터는 하나만 쓴다" % (role, label))
 
+    def mermaid_script(self):
+        if not self.uses_mermaid:
+            return ""
+        try:
+            with open(MERMAID, encoding="utf-8") as f:
+                library = f.read()
+        except OSError as e:
+            sys.exit("Mermaid 파일을 읽지 못했다 (스킬 폴더의 assets/vendor가 빠졌는지 확인한다): %s" % e)
+        if MERMAID_VERSION not in library:
+            sys.exit("assets/vendor/mermaid.tiny.js가 %s 판이 아니다. build.py의 MERMAID_VERSION과 맞춘다" % MERMAID_VERSION)
+        return '<script data-mermaid="%s">%s</script>' % (MERMAID_VERSION, library)
+
     def render(self):
         d = self.data
         if not isinstance(d, dict):
@@ -915,6 +874,7 @@ class Report:
             "KIND": html.escape(kind_label),
             "TOC": "\n".join(toc),
             "CHAPTERS": "\n".join(sections),
+            "MERMAID": self.mermaid_script(),
         }
 
 

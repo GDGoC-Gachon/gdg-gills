@@ -45,6 +45,8 @@ def main():
     if len(set(chapters)) != len(chapters):
         errs.append("챕터 id가 중복된다")
 
+    # 내장한 스크립트(Mermaid) 안의 글자를 문서의 태그로 잘못 세지 않게 스크립트 내용은 빼고 본다
+    h_full, h = h, re.sub(r"(<script\b[^>]*>).*?(</script>)", r"\1\2", h, flags=re.S)
     ids = set(re.findall(r'\sid="([^"]+)"', h))
     dangling = sorted({t for t in re.findall(r'href="#([^"]+)"', h) if t not in ids})
     if dangling:
@@ -59,14 +61,19 @@ def main():
         external += re.findall(r"@import[^;]*;|url\(\s*['\"]?(?!data:)[a-z]+:[^)]*\)", css)
     if external:
         errs.append("외부 리소스를 불러온다(오프라인에서 깨진다): %s" % external[:3])
+    drawings, library = len(re.findall(r'<pre class="mermaid">', h)), re.search(r'<script data-mermaid="([^"]+)">', h)
+    if drawings and not library:
+        errs.append("Mermaid 그림이 있는데 Mermaid가 내장되지 않았다")
+    if library and not drawings:
+        errs.append("Mermaid 그림이 없는데 Mermaid가 내장되어 있다 (파일만 커진다)")
     if re.search(r'<img src=""', h):
         errs.append("내용이 비어 있는 이미지가 있다")
 
     print("종류 %s | 챕터 %d | 출처 %d (본문 인용 %d) | 크기 %s bytes"
-          % (kind, len(chapters), len(sources), len(cites), format(len(h.encode("utf-8")), ",")))
+          % (kind, len(chapters), len(sources), len(cites), format(len(h_full.encode("utf-8")), ",")))
 
     if shutil.which("node"):
-        js = re.findall(r"<script>(.*?)</script>", h, re.S)
+        js = re.findall(r"<script>(.*?)</script>", h_full, re.S)
         if js:
             with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False, encoding="utf-8") as f:
                 f.write(js[-1])

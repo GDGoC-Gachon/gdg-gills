@@ -1348,6 +1348,418 @@
        "status": "todo"
       }
      ]
+    },
+    {
+     "type": "heading",
+     "text": "컴포넌트와 시퀀스"
+    },
+    {
+     "type": "diagram",
+     "kind": "component",
+     "title": "3단계로 겹친 묶음과 긴 이름",
+     "direction": "LR",
+     "groups": [
+      {
+       "id": "sys",
+       "label": "이름이 아주 긴 바깥 시스템 묶음"
+      },
+      {
+       "id": "web",
+       "label": "화면",
+       "parent": "sys"
+      },
+      {
+       "id": "srv",
+       "label": "서버",
+       "parent": "sys"
+      },
+      {
+       "id": "core",
+       "label": "핵심 처리",
+       "parent": "srv"
+      },
+      {
+       "id": "empty",
+       "label": "노드가 하나뿐인 묶음",
+       "parent": "sys"
+      }
+     ],
+     "nodes": [
+      {
+       "id": "u",
+       "label": "사용자",
+       "shape": "actor"
+      },
+      {
+       "id": "a",
+       "label": "이름이 길어서 줄이 바뀌는 등록과 수정 화면",
+       "group": "web"
+      },
+      {
+       "id": "b",
+       "label": "검색 화면",
+       "group": "web"
+      },
+      {
+       "id": "c",
+       "label": "요청 처리",
+       "group": "core"
+      },
+      {
+       "id": "d",
+       "label": "권한 확인",
+       "group": "core"
+      },
+      {
+       "id": "e",
+       "label": "알림 보내기",
+       "group": "srv"
+      },
+      {
+       "id": "f",
+       "label": "데이터 저장소",
+       "shape": "db",
+       "group": "sys"
+      },
+      {
+       "id": "g",
+       "label": "혼자 있는 노드",
+       "group": "empty"
+      },
+      {
+       "id": "x",
+       "label": "바깥 서비스 A",
+       "shape": "external"
+      },
+      {
+       "id": "y",
+       "label": "External Service B",
+       "shape": "external"
+      }
+     ],
+     "edges": [
+      {
+       "from": "u",
+       "to": "a"
+      },
+      {
+       "from": "u",
+       "to": "b",
+       "label": "조회"
+      },
+      {
+       "from": "a",
+       "to": "c",
+       "label": "등록 요청"
+      },
+      {
+       "from": "b",
+       "to": "c"
+      },
+      {
+       "from": "c",
+       "to": "d"
+      },
+      {
+       "from": "d",
+       "to": "f",
+       "label": "읽기와 쓰기"
+      },
+      {
+       "from": "c",
+       "to": "e"
+      },
+      {
+       "from": "e",
+       "to": "x",
+       "label": "허용한 사람만",
+       "dashed": true
+      },
+      {
+       "from": "e",
+       "to": "y",
+       "dashed": true
+      },
+      {
+       "from": "g",
+       "to": "f"
+      }
+     ]
+    },
+    {
+     "type": "diagram",
+     "kind": "component",
+     "title": "화살표 없이 구조만 (위에서 아래)",
+     "direction": "TD",
+     "groups": [
+      {
+       "id": "o",
+       "label": "바깥"
+      },
+      {
+       "id": "i",
+       "label": "안",
+       "parent": "o"
+      }
+     ],
+     "nodes": [
+      {
+       "id": "n1",
+       "label": "가",
+       "group": "o"
+      },
+      {
+       "id": "n2",
+       "label": "나",
+       "group": "i"
+      },
+      {
+       "id": "n3",
+       "label": "다",
+       "group": "i"
+      }
+     ]
+    },
+    {
+     "type": "diagram",
+     "kind": "sequence",
+     "title": "참여자 8명, 메시지 24개, 긴 글",
+     "numbered": true,
+     "participants": [
+      {
+       "id": "p0",
+       "label": "사용자"
+      },
+      {
+       "id": "p1",
+       "label": "이름이 긴 등록 화면"
+      },
+      {
+       "id": "p2",
+       "label": "검색 화면"
+      },
+      {
+       "id": "p3",
+       "label": "서버"
+      },
+      {
+       "id": "p4",
+       "label": "권한 확인"
+      },
+      {
+       "id": "p5",
+       "label": "저장소"
+      },
+      {
+       "id": "p6",
+       "label": "알림"
+      },
+      {
+       "id": "p7",
+       "label": "External API"
+      }
+     ],
+     "messages": [
+      {
+       "from": "p0",
+       "to": "p1",
+       "text": "1번째 요청: 글이 길어서 화살표보다 넓어지는 경우"
+      },
+      {
+       "from": "p1",
+       "to": "p3",
+       "text": "등록 요청"
+      },
+      {
+       "from": "p3",
+       "to": "p4",
+       "text": "권한을 확인한다"
+      },
+      {
+       "from": "p4",
+       "to": "p3",
+       "text": "확인 완료",
+       "kind": "reply"
+      },
+      {
+       "kind": "note",
+       "over": [
+        "p3",
+        "p5"
+       ],
+       "text": "저장하기 전에 값을 검사한다: 기호 ; # < > 도 넣어 본다"
+      },
+      {
+       "from": "p3",
+       "to": "p7",
+       "text": "바깥에 알린다"
+      },
+      {
+       "from": "p0",
+       "to": "p1",
+       "text": "2번째 요청: 글이 길어서 화살표보다 넓어지는 경우"
+      },
+      {
+       "from": "p1",
+       "to": "p3",
+       "text": "등록 요청"
+      },
+      {
+       "from": "p3",
+       "to": "p4",
+       "text": "권한을 확인한다"
+      },
+      {
+       "from": "p4",
+       "to": "p3",
+       "text": "확인 완료",
+       "kind": "reply"
+      },
+      {
+       "kind": "note",
+       "over": [
+        "p3",
+        "p5"
+       ],
+       "text": "저장하기 전에 값을 검사한다: 기호 ; # < > 도 넣어 본다"
+      },
+      {
+       "from": "p3",
+       "to": "p7",
+       "text": "바깥에 알린다"
+      },
+      {
+       "from": "p0",
+       "to": "p1",
+       "text": "3번째 요청: 글이 길어서 화살표보다 넓어지는 경우"
+      },
+      {
+       "from": "p1",
+       "to": "p3",
+       "text": "등록 요청"
+      },
+      {
+       "from": "p3",
+       "to": "p4",
+       "text": "권한을 확인한다"
+      },
+      {
+       "from": "p4",
+       "to": "p3",
+       "text": "확인 완료",
+       "kind": "reply"
+      },
+      {
+       "kind": "note",
+       "over": [
+        "p3",
+        "p5"
+       ],
+       "text": "저장하기 전에 값을 검사한다: 기호 ; # < > 도 넣어 본다"
+      },
+      {
+       "from": "p3",
+       "to": "p7",
+       "text": "바깥에 알린다"
+      },
+      {
+       "from": "p0",
+       "to": "p1",
+       "text": "4번째 요청: 글이 길어서 화살표보다 넓어지는 경우"
+      },
+      {
+       "from": "p1",
+       "to": "p3",
+       "text": "등록 요청"
+      },
+      {
+       "from": "p3",
+       "to": "p4",
+       "text": "권한을 확인한다"
+      },
+      {
+       "from": "p4",
+       "to": "p3",
+       "text": "확인 완료",
+       "kind": "reply"
+      },
+      {
+       "kind": "note",
+       "over": [
+        "p3",
+        "p5"
+       ],
+       "text": "저장하기 전에 값을 검사한다: 기호 ; # < > 도 넣어 본다"
+      },
+      {
+       "from": "p3",
+       "to": "p7",
+       "text": "바깥에 알린다"
+      }
+     ]
+    },
+    {
+     "type": "diagram",
+     "kind": "flowchart",
+     "title": "왼쪽에서 오른쪽으로 가는 순서도",
+     "direction": "LR",
+     "nodes": [
+      {
+       "id": "s",
+       "label": "시작",
+       "shape": "start"
+      },
+      {
+       "id": "a",
+       "label": "첫 단계"
+      },
+      {
+       "id": "q",
+       "label": "통과했나?",
+       "shape": "decision"
+      },
+      {
+       "id": "b",
+       "label": "다음 단계"
+      },
+      {
+       "id": "r",
+       "label": "다시 한다"
+      },
+      {
+       "id": "e",
+       "label": "끝",
+       "shape": "end"
+      }
+     ],
+     "edges": [
+      {
+       "from": "s",
+       "to": "a"
+      },
+      {
+       "from": "a",
+       "to": "q"
+      },
+      {
+       "from": "q",
+       "to": "b",
+       "label": "예"
+      },
+      {
+       "from": "q",
+       "to": "r",
+       "label": "아니오"
+      },
+      {
+       "from": "r",
+       "to": "a"
+      },
+      {
+       "from": "b",
+       "to": "e"
+      }
+     ]
     }
    ]
   },
