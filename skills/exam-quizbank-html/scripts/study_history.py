@@ -56,8 +56,14 @@ def prepare(report):
     note = report.get("feedback", "")
     if not isinstance(note, str):
         raise ValueError("피드백 메모는 문자열이어야 합니다.")
+    noted_at = report.get("feedback_at")
+    if noted_at is not None and not isinstance(noted_at, str):
+        raise ValueError("메모 작성 시각은 문자열이어야 합니다.")
     if note.strip():
         record = {"meta": meta, "bank_id": bank_id, "feedback": note.strip()}
+        # 메모를 고칠 때마다 새 기록이 생기므로, 읽는 쪽이 최신본을 고를 수 있게 작성 시각을 남긴다.
+        if noted_at:
+            record["feedback_at"] = noted_at
         records[Path("feedback", fingerprint(record) + ".json")] = record
     return exam_id, records
 

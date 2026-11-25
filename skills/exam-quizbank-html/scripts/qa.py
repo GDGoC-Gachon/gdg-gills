@@ -73,6 +73,15 @@ async def check_auto_save(browser, path, ok):
             await page.reload()
             await page.locator("#study-status").filter(has_text=".study에 저장했어요.").wait_for(state="attached")
             ok("자동 저장 재시도에도 풀이 하나 유지", len(list(Path(folder).glob(".study/exams/*/attempts/*.json"))) == 1)
+            for text in ("계산 문제를 늘려 줘.", "계산 문제를 늘리고 단위 변환도 넣어 줘."):
+                await page.fill("#feedback-note", text)
+                await page.locator("#feedback-note").blur()
+                await page.locator("#feedback-status").filter(has_text="메모를 .study에 저장했어요.").wait_for()
+            notes = [json.loads(item.read_text(encoding="utf-8"))
+                     for item in Path(folder).glob(".study/exams/*/feedback/*.json")]
+            ok("메모 자동 저장과 고친 판본의 작성 시각", len(notes) == 2
+               and len({note["feedback_at"] for note in notes}) == 2
+               and max(notes, key=lambda note: note["feedback_at"])["feedback"].endswith("넣어 줘."))
             await page.route("**/attempts", lambda route: route.abort())
             await page.click(".mode[data-mode=exam]")
             for _ in range(count - 1):
@@ -86,6 +95,16 @@ async def check_auto_save(browser, path, ok):
             records = [json.loads(item.read_text(encoding="utf-8"))
                        for item in Path(folder).glob(".study/exams/*/attempts/*.json")]
             ok("연결 실패 후 새로고침에서 시험 결과 재저장", sorted(record["mode"] for record in records) == ["exam", "study"])
+            ok("새로고침 뒤 메모 재전송에도 두 건 유지", len(list(Path(folder).glob(".study/exams/*/feedback/*.json"))) == 2)
+            if count >= 3:
+                await page.click("#opt-shuffle")
+                await page.click(".mode[data-mode=exam]")
+                first = await page.locator(".choice").count()
+                if first:
+                    await page.keyboard.press("1")
+                    await page.keyboard.press("ArrowRight")
+                    await page.wait_for_timeout(400)
+                    ok("시험: 선택 직후 직접 넘겨도 한 문항만 이동", "2 / " in await page.inner_text("#n-pos"))
             saved = {json.loads(item.read_text(encoding="utf-8"))["mode"]: item
                      for item in Path(folder).glob(".study/exams/*/attempts/*.json")}
             saved["study"].write_text('{"edited": true}\n', encoding="utf-8")
