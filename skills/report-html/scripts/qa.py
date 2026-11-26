@@ -21,6 +21,8 @@ except ImportError:
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
+sys.path.insert(0, HERE)
+import bake  # noqa: E402
 # (내용 파일, build.py에 더 줄 인자, 결과 파일 이름). 그림을 미리 그려 넣은 판과 Mermaid를 내장한 판을 둘 다 본다
 FIXTURES = [("assets/qa/research.json", [], "research.html"), ("assets/qa/research.json", ["--no-bake"], "research-runtime.html"),
             ("assets/qa/study.json", [], "study.html"), ("assets/example-report.json", [], "example.html")]
@@ -159,6 +161,10 @@ def build_fixtures(folder):
                            capture_output=True, text=True, encoding="utf-8")
         if r.returncode:
             sys.exit("점검용 문서를 빌드하지 못했다: %s\n%s" % (rel, r.stdout + r.stderr))
+        if "--no-bake" not in flags and "Mermaid를 내장했다" in r.stdout:
+            # 미리 그린 판을 보려던 문서가 Mermaid 내장으로 물러나면, 그 판의 확인이 말없이 빠진다
+            print("점검용 문서의 그림을 미리 그리지 못했다: %s\n%s" % (rel, r.stdout.strip()))
+            sys.exit(3 if "미리 그리지 못한 이유" in r.stdout else 1)
         pages.append(out)
     return pages
 
@@ -364,15 +370,12 @@ class Run:
 
 
 def launch(pw):
-    """내려받은 Chromium이 없으면 설치된 Chrome으로 연다."""
+    """내려받은 Chromium이 없으면 설치된 Chrome으로 연다 (bake.py와 같은 순서)."""
     try:
-        return pw.chromium.launch()
-    except Exception:
-        try:
-            return pw.chromium.launch(channel="chrome")
-        except Exception:
-            print("브라우저 없음: `playwright install chromium`을 실행하거나 Chrome을 설치한다. 건너뜀")
-            sys.exit(3)
+        return bake.launch(pw)
+    except bake.Unavailable:
+        print("브라우저 없음: `playwright install chromium`을 실행하거나 Chrome을 설치한다. 건너뜀")
+        sys.exit(3)
 
 
 def launch_webkit(pw):

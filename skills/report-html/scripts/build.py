@@ -889,8 +889,8 @@ def bake_drawings(page):
     except bake.Unavailable as e:
         return page, ("그림: Mermaid를 내장했다 (약 2.9MB). 미리 그리지 못한 이유: %s. "
                       "스크립트가 꺼진 곳(iOS 미리보기 등)에서는 그림 대신 글 목록이 보인다" % e)
-    except bake.Failed as e:
-        return page, "그림: Mermaid를 내장했다 (약 2.9MB). 미리 그리다 멈췄다: %s" % e
+    except Exception as e:  # 미리 그리지 못해도 문서는 나와야 한다
+        return page, "그림: Mermaid를 내장했다 (약 2.9MB). 미리 그리다 멈췄다: %s" % (str(e).splitlines() or [type(e).__name__])[0]
     return page, "그림: %d개를 미리 그려 넣었다 (Mermaid 없이 보인다)" % count
 
 

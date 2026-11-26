@@ -486,7 +486,7 @@ body.blanked .blank{display:block}
   function tint(token, amount) { return 'color-mix(in srgb,var(' + token + ') ' + amount + '%,var(--bg))'; }
   function tone(token, fill, stroke) { return '{fill:' + tint(token, fill) + '!important;stroke:' + tint(token, stroke) + '!important}'; }
   // 미리 그려 넣을 때(bake.py)는 글자 사이를 벌려 재서, 글꼴이 다른 기기에서도 글자가 상자 안에 남게 한다
-  var BAKE = !!window.__reportBake;
+  var BAKE = window.__reportBake;
   var TERM = '.node.term .label-container,.node.term rect,.node.term path', DONE = '.node.done .label-container,.node.done rect,.node.done path';
   var ASK = '.node.ask polygon,.node.ask .label-container', STORE = '.node.store .label-container,.node.store path';
   var MM_CSS = [
@@ -519,7 +519,7 @@ body.blanked .blank{display:block}
     'rect.actor' + tone('--accent', 12, 55),
     '.note{fill:' + tint('--warn', 16) + '!important}',
     '}',
-    BAKE ? '.nodeLabel,.edgeLabel,.cluster-label{letter-spacing:0.1207em}' : ''
+    BAKE ? '.nodeLabel,.edgeLabel,.cluster-label{letter-spacing:' + BAKE + '}' : ''
   ].join('');
   // 줄여도 넘치는 그림에 밀어서 보라는 표시를 단다
   function mmFit() {

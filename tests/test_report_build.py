@@ -339,13 +339,13 @@ def with_drawings():
 def test_drawings_are_baked_when_a_browser_is_available(tmp_path):
     pytest.importorskip("playwright")
     result, out = build(tmp_path, with_drawings(), bake=True)
-    if "Mermaid를 내장했다" in result.stdout:
+    if "미리 그리지 못한 이유" in result.stdout:
         pytest.skip("브라우저가 없다")
     page = out.read_text(encoding="utf-8")
     assert result.returncode == 0 and "4개를 미리 그려 넣었다" in result.stdout, result.stdout
     assert "data-mermaid=" not in page and '<pre class="mermaid">' not in page and "<noscript><ol" not in page
     assert page.count('<div class="mm-wide"><svg') == 4 == page.count('<div class="mm-narrow"><svg')
-    assert out.stat().st_size < 600_000 and "0.1207em;" not in page.split("<script")[0]
+    assert out.stat().st_size < 600_000 and "letter-spacing:" + load_bake().SLACK not in page
     # 그림마다 반복되는 스타일은 한 번만: 순서도류와 시퀀스 두 종류
     import re
     sheet = re.search(r'<style data-mermaid-baked="4">(.*?)</style>', page, re.S).group(1)
@@ -366,22 +366,33 @@ def test_build_embeds_mermaid_when_no_browser(tmp_path):
     assert result.returncode == 0 and "Mermaid를 내장했다" in result.stdout and "playwright가 설치되어 있지 않다" in result.stdout
     assert page.count('<script data-mermaid="') == 1 and page.count('<pre class="mermaid">') == 4
     assert run("verify.py", out).returncode == 0
+    # 그리다가 예상하지 못한 오류가 나도 문서는 나온다
+    (fake / "__init__.py").write_text("", encoding="utf-8")
+    (fake / "sync_api.py").write_text("def sync_playwright():\n    raise RuntimeError('browser crashed')\n", encoding="utf-8")
+    result, out = build(tmp_path, with_drawings(), bake=True, env={**os.environ, "PYTHONPATH": str(fake.parent)})
+    assert result.returncode == 0 and "미리 그리다 멈췄다: browser crashed" in result.stdout, result.stdout
+    assert out.read_text(encoding="utf-8").count('<pre class="mermaid">') == 4
 
 
-def test_baked_drawing_is_tidied():
+def load_bake():
     sys.path.insert(0, str(SKILL / "scripts"))
     try:
         import bake
     finally:
         sys.path.pop(0)
+    return bake
+
+
+def test_baked_drawing_is_tidied():
+    bake = load_bake()
     svg = ('<svg id="mermaid-17" class="flowchart" style="--mw: 10px;"><style>#mermaid-17{fill:#333;}'
-           '#mermaid-17 .nodeLabel{letter-spacing:0.1207em;}#mermaid-17 .node rect{stroke:red;}</style>'
+           '#mermaid-17 .nodeLabel{letter-spacing:%s;}#mermaid-17 .node rect{stroke:red;}</style>'
            '<marker id="mermaid-17_end"></marker><g id="actor0"><path d="M1.23456789 2 L-3.999999,4.5" data-points="abc" '
-           'marker-end="url(#mermaid-17_end)"></path><use href="#actor0"></use></g></svg>')
+           'marker-end="url(#mermaid-17_end)"></path><use href="#actor0" aria-labelledby="actor0"></use></g></svg>') % bake.SLACK
     drawing, style = bake.tidy(svg, "mmw3")
     assert style == ".MMK{fill:#333;}.MMK .node rect{stroke:red;}" and "<style>" not in drawing
     assert 'id="mmw3"' in drawing and 'id="mmw3_end"' in drawing and 'url(#mmw3_end)' in drawing
-    assert 'id="mmw3-actor0"' in drawing and 'href="#mmw3-actor0"' in drawing
+    assert 'id="mmw3-actor0"' in drawing and 'href="#mmw3-actor0" aria-labelledby="mmw3-actor0"' in drawing
     assert 'd="M1.23 2 L-4,4.5"' in drawing and "data-points" not in drawing
     assert bake.with_class(drawing, "mm-k1").startswith('<svg id="mmw3" class="mm-k1 flowchart"')
     assert bake.with_class("<svg id=\"a\"><g></g></svg>", "mm-k2") == '<svg class="mm-k2" id="a"><g></g></svg>'
@@ -399,7 +410,8 @@ def test_verify_rejects_broken_baked_drawings(tmp_path):
         (tmp_path / "bad.html").write_text(page.replace("</main>", block + "</main>", 1), encoding="utf-8")
         bad = run("verify.py", tmp_path / "bad.html")
         assert bad.returncode == 1 and message in bad.stdout, (name, bad.stdout)
-    good = drawing % ("mmw1_end", "", "mmn1")
+    # 화면에 보이는 글자는 스크립트로 보지 않는다
+    good = drawing % ("mmw1_end", "<text>javascript: 주소 차단, count once = 1</text>", "mmn1")
     (tmp_path / "good.html").write_text(page.replace("</main>", good + "</main>", 1), encoding="utf-8")
     assert run("verify.py", tmp_path / "good.html").returncode == 0
 

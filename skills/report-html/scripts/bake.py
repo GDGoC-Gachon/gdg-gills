@@ -15,8 +15,9 @@ WIDE = dict(viewport={"width": 1280, "height": 900})
 NARROW = dict(viewport={"width": 393, "height": 852}, is_mobile=True, has_touch=True)
 PRE = re.compile(r'<pre class="mermaid">.*?</pre>', re.S)
 LIBRARY = re.compile(r'<script data-mermaid="[^"]*">.*?</script>', re.S)
-# 템플릿이 그릴 때만 넣는 여유(글자 사이 벌림). 넣은 뒤에는 지운다
-SLACK = re.compile(r"letter-spacing:\s*0?\.1207em;?")
+# 그릴 때만 글자 사이를 이만큼 벌려 상자에 여유를 두고, 넣은 뒤에는 지운다. 템플릿은 이 값을 받아 쓴다
+SLACK = "0.1207em"
+SLACK_RULE = re.compile(r"letter-spacing:\s*%s;?" % re.escape(SLACK))
 
 
 NUMBER = re.compile(r"-?\d+\.\d{3,}")
@@ -47,7 +48,7 @@ def draw(browser, uri, options):
     context = browser.new_context(**options)
     try:
         page = context.new_page()
-        page.add_init_script("window.__reportBake = 1")
+        page.add_init_script("window.__reportBake = '%s'" % SLACK)
         page.goto(uri)
         page.evaluate("() => window.reportReady")
         svgs = page.evaluate("[...document.querySelectorAll('pre.mermaid')].map(e => e.querySelector('svg') ? e.innerHTML : '')")
@@ -65,14 +66,15 @@ def tidy(svg, new_id):
     # Mermaid가 접두어를 붙이지 않는 id(시퀀스의 actor0 등)도 그림마다 다르게 한다
     for loose in sorted({i for i in re.findall(r'\sid="([^"]+)"', svg) if not i.startswith(new_id)}, key=len, reverse=True):
         renamed = "%s-%s" % (new_id, loose)
-        svg = re.sub(r'(\sid="|url\(#|href="#)%s(?=[)"])' % re.escape(loose), lambda m: m.group(1) + renamed, svg)
+        svg = re.sub(r'(\s(?:id|aria-labelledby|aria-describedby)="|url\(#|href="#)%s(?=[)"])' % re.escape(loose),
+                     lambda m: m.group(1) + renamed, svg)
     # 좌표의 긴 소수와 다시 그릴 때만 쓰는 값이 그림 크기의 대부분이라 줄인다
     svg = re.sub(r'\sdata-points="[^"]*"', "", svg)
     svg = re.sub(r'(\s(?:d|points|transform)=")([^"]*)"', lambda m: m.group(1) + NUMBER.sub(short, m.group(2)) + '"', svg)
     found = re.search(r"<style>(.*?)</style>", svg, re.S)
     style = found.group(1) if found else ""
     svg = svg.replace(found.group(0), "", 1) if found else svg
-    style = SLACK.sub("", style.replace("#" + new_id, ".MMK"))
+    style = SLACK_RULE.sub("", style.replace("#" + new_id, ".MMK"))
     style = re.sub(r"[^{}]+\{\s*\}", "", style)
     return svg, style
 
@@ -144,8 +146,8 @@ def main():
     except Unavailable as e:
         print("그림을 미리 그리지 못했다: %s" % e)
         sys.exit(3)
-    except Failed as e:
-        print("그림을 미리 그리지 못했다: %s" % e)
+    except Exception as e:
+        print("그림을 미리 그리지 못했다: %s" % (str(e).splitlines() or [type(e).__name__])[0])
         sys.exit(1)
     if count:
         with open(path, "w", encoding="utf-8", newline="\n") as f:
