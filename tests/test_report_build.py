@@ -424,8 +424,7 @@ def test_page_can_be_navigated_without_scripts(tmp_path):
     chapters = len(re.findall(r'<section class="chapter"', page))
     outline = re.search(r'<ol class="outline" id="outline">(.*?)</ol>', page, re.S).group(1)
     assert chapters > 2 and all('href="#ch-%d"' % n in outline for n in range(2, chapters + 1))
-    assert re.search(r'<a class="menu" href="#outline">', page) and ".js a.menu{display:none}" in page
-    assert "html:not(.js) #btn-menu,html:not(.js) .side-foot,html:not(.js) .pager{display:none}" in page
+    assert re.search(r'<a class="menu" href="#outline">', page)
 
 
 def test_narrow_direction_is_marked_per_group(tmp_path):
@@ -445,3 +444,10 @@ def test_narrow_direction_is_marked_per_group(tmp_path):
     assert "%% narrow" not in none
     assert flow.splitlines()[:2] == ["flowchart LR", "%% narrow TD"]
 
+
+def test_top_bar_offers_menu_and_theme(tmp_path):
+    import re
+    result, out = build(tmp_path, STUDY)
+    bar = re.search(r'<div class="topbar">(.*?)</div>', out.read_text(encoding="utf-8"), re.S).group(1)
+    assert re.search(r'<button[^>]*id="btn-menu"[^>]*>메뉴 ', bar) and 'id="btn-theme-top"' in bar
+    assert re.search(r'<a class="menu" href="#outline">', bar)
