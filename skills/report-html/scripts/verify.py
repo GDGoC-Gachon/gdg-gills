@@ -4,6 +4,7 @@
       외부 리소스 0개(출처 링크는 허용), 빈 이미지, 스크립트 문법(node 있으면). report.json을 주면 그 인코딩도 본다.
 종료 코드 0 = 통과.
 """
+import collections
 import re
 import shutil
 import subprocess
@@ -124,6 +125,21 @@ def main():
         errs.append("Mermaid 그림이 있는데 Mermaid가 내장되지 않았다")
     if library and not drawings:
         errs.append("Mermaid 그림이 없는데 Mermaid가 내장되어 있다 (파일만 커진다)")
+    # 미리 그려 넣은 그림: 화살촉이 빠지지 않게 id가 겹치지 않아야 하고, 그림 안에 실행되는 것이 없어야 한다
+    baked = re.findall(r'<div class="mm-(?:wide|narrow)">(<svg\b.*?</svg>)</div>', h, re.S)
+    if baked:
+        if len(baked) != 2 * len(re.findall(r'<div class="mm-wide">', h)):
+            errs.append("미리 그린 그림의 넓은 판과 좁은 판의 수가 맞지 않는다")
+        twice = sorted(i for i, n in collections.Counter(re.findall(r'\sid="([^"]+)"', h)).items() if n > 1)
+        if twice:
+            errs.append("id가 겹친다: %s" % ", ".join(twice[:5]))
+        for svg in baked:
+            own = set(re.findall(r'\sid="([^"]+)"', svg))
+            lost = sorted({t for t in re.findall(r"url\(#([^)]+)\)", svg) if t not in own})
+            if lost:
+                errs.append("그림 안에서 가리키는 대상이 없다 (화살촉이 빠진다): %s" % ", ".join(lost[:3]))
+            if re.search(r"<script\b|<[^>]*\son[a-z]+\s*=|<[^>]*(?:href|src)\s*=\s*[\"']?\s*javascript:", svg, re.I):
+                errs.append("미리 그린 그림 안에 스크립트가 있다")
     if re.search(r'<img src=""', h):
         errs.append("내용이 비어 있는 이미지가 있다")
 

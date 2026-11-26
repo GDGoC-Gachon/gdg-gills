@@ -2,10 +2,13 @@
 """화면 QA. 사용: python3 scripts/qa.py [문서.html ...]
 문서를 주면 챕터별 화면을 문서 옆 "<이름>.화면" 폴더에 남긴다 (데스크톱과 휴대폰). 남긴 화면은 직접 열어 본다.
 문서를 주지 않으면 assets/qa/의 점검용 문서와 예시를 빌드해 본다. QA_SHOTS=폴더를 주면 모든 화면 크기의 화면을 그 폴더에 남긴다.
+Mermaid 그림이 든 문서는 스크립트를 끈 브라우저(Chromium, 있으면 WebKit), 넓은 글꼴, color-mix가 없는 브라우저도 흉내 내 본다.
 종료 코드: 0 통과, 1 문제 있음, 3 playwright나 브라우저가 없어 건너뜀.
 """
+import glob
 import os
 import pathlib
+import re
 import subprocess
 import sys
 import tempfile
@@ -18,7 +21,11 @@ except ImportError:
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-FIXTURES = ["assets/qa/research.json", "assets/qa/study.json", "assets/example-report.json"]
+sys.path.insert(0, HERE)
+import bake  # noqa: E402
+# (내용 파일, build.py에 더 줄 인자, 결과 파일 이름). 그림을 미리 그려 넣은 판과 Mermaid를 내장한 판을 둘 다 본다
+FIXTURES = [("assets/qa/research.json", [], "research.html"), ("assets/qa/research.json", ["--no-bake"], "research-runtime.html"),
+            ("assets/qa/study.json", [], "study.html"), ("assets/example-report.json", [], "example.html")]
 MOBILE = dict(device_scale_factor=2, is_mobile=True, has_touch=True)
 DEVICES = {
     "Small 320x568": dict(viewport={"width": 320, "height": 568}, **MOBILE),
@@ -73,7 +80,9 @@ CHECK = r"""(opts) => {
   // Mermaid 그림: 그려졌는지, 노드끼리 겹치는지, 글자가 노드 밖으로 나가는지, 이름표가 노드를 가리는지
   if (document.documentElement.classList.contains('mm-failed')) out.push('Mermaid 그림을 그리지 못했다');
   for (const pre of scope.querySelectorAll('pre.mermaid')) if (!pre.querySelector('svg')) out.push('그려지지 않은 Mermaid 그림');
+  for (const mm of scope.querySelectorAll('.mm:not(.failed)')) if ([...mm.querySelectorAll('svg')].filter(shown).length !== 1) out.push('다이어그램이 하나만 보여야 한다');
   for (const svg of scope.querySelectorAll('.mm svg')) {
+    if (!shown(svg)) continue;
     const box = svg.getBoundingClientRect();
     const nodes = [...svg.querySelectorAll('g.node')].map(el => [el, el.getBoundingClientRect()]);
     for (let i = 0; i < nodes.length; i++) for (let j = i + 1; j < nodes.length; j++)
@@ -83,6 +92,12 @@ CHECK = r"""(opts) => {
       if (!label) continue;
       const r = label.getBoundingClientRect();
       if (r.width > n.width + 1 || r.height > n.height + 1) out.push('다이어그램 노드 밖 글자 "' + label.textContent.trim().slice(0, 12) + '"');
+    }
+    for (const text of svg.querySelectorAll('text.actor, text.noteText')) {
+      const frame = text.parentNode.querySelector('rect');
+      if (!frame) continue;
+      const r = text.getBoundingClientRect(), f = frame.getBoundingClientRect();
+      if (r.left < f.left - 1 || r.right > f.right + 1) out.push('다이어그램 상자 밖 글자 "' + text.textContent.trim().slice(0, 12) + '"');
     }
     const names = [...svg.querySelectorAll('.edgeLabel p, text.messageText, text.noteText')].filter(el => el.textContent.trim()).map(el => [el, el.getBoundingClientRect()]);
     pairs(names, '다이어그램 글자', 1);
@@ -107,14 +122,49 @@ CHECK = r"""(opts) => {
 }"""
 
 
+# 스크립트 없이 연 문서의 그림: 화면 폭에 맞는 판 하나가 보이고, 스타일이 입혀져 있고, 글자가 상자 안에 있어야 한다
+DRAWN = r"""() => {
+  const out = [];
+  const shown = el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+  for (const mm of document.querySelectorAll('.mm')) {
+    const svgs = [...mm.querySelectorAll('svg')].filter(shown);
+    if (svgs.length !== 1) { out.push('보이는 그림이 ' + svgs.length + '개다'); continue; }
+    const svg = svgs[0];
+    if (svg.parentNode.className.startsWith('mm-') && !svg.parentNode.classList.contains(innerWidth <= 640 ? 'mm-narrow' : 'mm-wide')) out.push('화면 폭에 맞지 않는 판이 보인다');
+    for (const shape of svg.querySelectorAll('.node .label-container, rect.actor, .cluster rect')) {
+      const cs = getComputedStyle(shape);
+      if (cs.fill === 'rgb(0, 0, 0)' || cs.stroke === 'none') { out.push('스타일이 입혀지지 않은 도형 (fill ' + cs.fill + ', stroke ' + cs.stroke + ')'); break; }
+    }
+    for (const node of svg.querySelectorAll('g.node')) {
+      const label = node.querySelector('.nodeLabel');
+      if (!label) continue;
+      const n = node.getBoundingClientRect(), r = label.getBoundingClientRect();
+      if (!r.width) out.push('글자가 보이지 않는 노드');
+      else if (r.width > n.width + 1 || r.height > n.height + 1) out.push('노드 밖 글자 "' + label.textContent.trim().slice(0, 12) + '"');
+    }
+    const ends = [...svg.querySelectorAll('[marker-end]')];
+    if (ends.some(e => !svg.querySelector((e.getAttribute('marker-end').match(/#[^)"]+/) || ['#-'])[0].replace(/([^\w#-])/g, '\\$1')))) out.push('화살촉이 빠진 선');
+  }
+  return out;
+}"""
+NO_JS = {"휴대폰": dict(viewport={"width": 393, "height": 852}, java_script_enabled=False, **MOBILE),
+         "데스크톱": dict(viewport={"width": 1280, "height": 800}, java_script_enabled=False)}
+# 본문 글꼴이 없는 기기를 흉내 낸다: 글자 폭이 10% 넓어져도 글자가 상자 안에 남아야 한다
+WIDER_LETTERS = ".mm .nodeLabel,.mm .edgeLabel,.mm .cluster-label,.mm text{letter-spacing:.1em!important}"
+
+
 def build_fixtures(folder):
     pages = []
-    for rel in FIXTURES:
-        out = os.path.join(folder, os.path.basename(rel).replace(".json", ".html"))
-        r = subprocess.run([sys.executable, os.path.join(HERE, "build.py"), os.path.join(ROOT, rel), out],
+    for rel, flags, name in FIXTURES:
+        out = os.path.join(folder, name)
+        r = subprocess.run([sys.executable, os.path.join(HERE, "build.py"), os.path.join(ROOT, rel), out] + flags,
                            capture_output=True, text=True, encoding="utf-8")
         if r.returncode:
             sys.exit("점검용 문서를 빌드하지 못했다: %s\n%s" % (rel, r.stdout + r.stderr))
+        if "--no-bake" not in flags and "Mermaid를 내장했다" in r.stdout:
+            # 미리 그린 판을 보려던 문서가 Mermaid 내장으로 물러나면, 그 판의 확인이 말없이 빠진다
+            print("점검용 문서의 그림을 미리 그리지 못했다: %s\n%s" % (rel, r.stdout.strip()))
+            sys.exit(3 if "미리 그리지 못한 이유" in r.stdout else 1)
         pages.append(out)
     return pages
 
@@ -166,6 +216,63 @@ class Run:
             if mode == "기본":
                 self.shot(page, i + 1, page.locator(".chapter.active").get_attribute("data-title") or "")
 
+    def drawings(self, browser, webkit, path, doc, folder):
+        """Mermaid 그림이 든 문서를 읽는 쪽의 여러 환경으로 본다."""
+        with open(path, encoding="utf-8") as f:
+            html = f.read()
+        baked, runtime = 'class="mm-wide"' in html, '<pre class="mermaid">' in html
+        if not baked and not runtime:
+            return
+        uri = pathlib.Path(path).as_uri()
+
+        def look(engine, options, where, target=uri, prepare=None, check=DRAWN):
+            context = engine.new_context(**options)
+            try:
+                page = context.new_page()
+                page.goto(target)
+                if options.get("java_script_enabled", True):
+                    page.evaluate("() => window.reportReady")
+                if prepare:
+                    prepare(page)
+                self.fail("%s / %s" % (doc, where), page.evaluate(check))
+            except Exception as e:
+                self.fail("%s / %s" % (doc, where), ["확인하다 멈춤: %s" % str(e).splitlines()[0]])
+            finally:
+                context.close()
+
+        def variant(name, change):
+            copy = os.path.join(folder, name)
+            with open(copy, "w", encoding="utf-8", newline="\n") as f:
+                f.write(change(html))
+            return pathlib.Path(copy).as_uri()
+
+        desktop = dict(viewport={"width": 1280, "height": 800})
+        # color-mix를 모르는 브라우저: 색 없이도 도형과 글자가 보여야 한다
+        look(browser, desktop, "color-mix 없음", variant("no-mix.html", lambda h: h.replace("color-mix(", "no-mix(")),
+             prepare=lambda page: page.evaluate("() => document.querySelectorAll('.chapter').forEach(c => c.classList.add('active'))"))
+        if baked:
+            for name, options in NO_JS.items():
+                look(browser, options, "스크립트 끔 " + name)
+                if webkit:
+                    look(webkit, options, "스크립트 끔 WebKit " + name)
+            # 기기 설정이 다크면 스크립트 없이도 그림의 색이 따라 바뀐다
+            look(browser, dict(NO_JS["휴대폰"], color_scheme="dark"), "스크립트 끔 다크", check="""() => {
+                const lum = c => { const [r, g, b] = c.match(/[\\d.]+/g).map(Number).map(v => c.startsWith('color(') ? v * 255 : v); return (r * 299 + g * 587 + b * 114) / 1000; };
+                const shown = el => el.getBoundingClientRect().width > 0;
+                const dim = [...document.querySelectorAll('.mm text:not(.sequenceNumber)')].filter(shown).filter(t => lum(getComputedStyle(t).fill) < 110).length
+                    + [...document.querySelectorAll('.mm .nodeLabel, .mm .edgeLabel')].filter(shown).filter(t => lum(getComputedStyle(t).color) < 110).length;
+                const pale = [...document.querySelectorAll('.mm .node .label-container')].filter(shown).filter(e => lum(getComputedStyle(e).fill) > 150).length;
+                return (dim ? ['다크에서 어두운 글자 ' + dim + '개'] : []).concat(pale ? ['다크에서 밝은 도형 ' + pale + '개'] : []); }""")
+            # 휴대폰을 돌리면 넓은 판으로 바뀐다
+            look(browser, dict(viewport={"width": 393, "height": 852}, **MOBILE), "돌린 휴대폰",
+                 prepare=lambda page: (page.set_viewport_size({"width": 844, "height": 390}),
+                                       page.evaluate("() => document.querySelectorAll('.chapter').forEach(c => c.classList.add('active'))")))
+        else:
+            # Mermaid가 실행되지 못하는 브라우저: 그림 자리가 비지 않고 글 목록이 펼쳐진다
+            broken = variant("no-library.html", lambda h: re.sub(r'(<script data-mermaid="[^"]*">).*?(</script>)', r"\1throw new Error('old browser')\2", h, count=1, flags=re.S))
+            look(browser, desktop, "Mermaid 실행 실패", broken, check="""() => { const figures = [...document.querySelectorAll('figure')].filter(f => f.querySelector('.mm'));
+                return figures.filter(f => !f.querySelector('details').open || !f.querySelector('.mm').classList.contains('failed')).map(() => '그림을 못 그렸는데 글 목록이 펼쳐지지 않았다'); }""")
+
     def device(self, browser, name, options, url, doc):
         where = "%s / %s" % (doc, name)
         self.doc, self.name = doc, name
@@ -184,6 +291,9 @@ class Run:
         page.on("pageerror", lambda e: errors.append("스크립트 오류: %s" % e))
         open_doc(page, url)
         self.chapters(page, where, touch, "기본")
+        if name in KEEP and page.locator(".mm-wide").count():
+            page.add_style_tag(content=WIDER_LETTERS)
+            self.chapters(page, where, touch, "넓은 글자")
 
         # 챕터 이동: 메뉴, 소제목, 출처, 이전과 다음
         open_doc(page, url)
@@ -260,15 +370,28 @@ class Run:
 
 
 def launch(pw):
-    """내려받은 Chromium이 없으면 설치된 Chrome으로 연다."""
+    """내려받은 Chromium이 없으면 설치된 Chrome으로 연다 (bake.py와 같은 순서)."""
     try:
-        return pw.chromium.launch()
+        return bake.launch(pw)
+    except bake.Unavailable:
+        print("브라우저 없음: `playwright install chromium`을 실행하거나 Chrome을 설치한다. 건너뜀")
+        sys.exit(3)
+
+
+def launch_webkit(pw):
+    """Safari 엔진. 맞는 판이 없으면 내려받아 둔 다른 판으로 열어 보고, 그것도 없으면 None."""
+    try:
+        return pw.webkit.launch()
     except Exception:
+        pass
+    home = os.environ.get("PLAYWRIGHT_BROWSERS_PATH") or os.path.join(
+        os.path.expanduser("~"), "Library/Caches/ms-playwright" if sys.platform == "darwin" else ".cache/ms-playwright")
+    for runner in sorted(glob.glob(os.path.join(home, "webkit-*", "pw_run.sh")), reverse=True):
         try:
-            return pw.chromium.launch(channel="chrome")
+            return pw.webkit.launch(executable_path=runner)
         except Exception:
-            print("브라우저 없음: `playwright install chromium`을 실행하거나 Chrome을 설치한다. 건너뜀")
-            sys.exit(3)
+            continue
+    return None
 
 
 def main():
@@ -280,7 +403,9 @@ def main():
         run = Run()
         with sync_playwright() as pw:
             browser = launch(pw)
+            webkit = launch_webkit(pw)
             for path in pages:
+                run.drawings(browser, webkit, path, os.path.basename(path), folder)
                 run.shots = os.path.splitext(path)[0] + ".화면" if given else None
                 if run.shots and os.path.isdir(run.shots):  # 지난 빌드의 화면이 섞이지 않게 한다
                     for old in os.listdir(run.shots):
@@ -289,7 +414,11 @@ def main():
                 for name, options in DEVICES.items():
                     run.device(browser, name, options, pathlib.Path(path).as_uri(), os.path.basename(path))
             browser.close()
+            if webkit:
+                webkit.close()
     print("문서 %d개 x 화면 %d개, 확인 %d건" % (len(pages), len(DEVICES), run.checks))
+    if not webkit:
+        print("WebKit이 없어 Safari 엔진으로는 보지 않았다 (`playwright install webkit`)")
     if run.saved:
         print("화면 %d장을 남겼다. 하나씩 열어 글자가 깨지거나 겹친 곳이 없는지 직접 본다:" % len(run.saved))
         for folder in sorted({os.path.dirname(p) for p in run.saved}):
