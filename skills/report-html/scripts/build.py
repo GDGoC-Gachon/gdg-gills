@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """report.json + assets/template.html -> 단일 오프라인 HTML.
 
-사용:  python3 scripts/build.py report.json 출력파일.html
+사용:  python3 scripts/build.py report.json 출력파일.html [--no-bake]
 형식은 references/report-schema.md. 내용에 문제가 있으면 전부 모아 알리고 1로 끝난다.
+순서도, 컴포넌트, 시퀀스는 Playwright와 브라우저가 있으면 미리 그려 넣는다(bake.py). 없거나 --no-bake면 Mermaid를 내장한다.
 """
 import base64
 import html
@@ -648,7 +649,8 @@ class Report:
                 if not isinstance(over, list) or not 1 <= len(over) <= 2 or not all(self.one_of(o, people) for o in over):
                     self.err(at + ".over", "participants에 있는 id 한두 개의 배열이어야 한다")
                     continue
-                lines.append("  Note over %s: %s" % (",".join(people[o][0] for o in over), mm_text(text)))
+                # 메모 상자의 폭은 글 길이와 상관없이 정해져 있어서, 긴 글은 Mermaid가 줄을 바꾸게 한다
+                lines.append("  Note over %s: wrap: %s" % (",".join(people[o][0] for o in over), mm_text(text)))
                 texts.append("(%s) %s" % (", ".join(html.escape(people[o][1]) for o in over), html.escape(text)))
                 continue
             if not self.one_of(kind, ("call", "reply")):
@@ -878,11 +880,26 @@ class Report:
         }
 
 
+def bake_drawings(page):
+    """Mermaid 그림을 미리 그려 넣는다. (문서, 알릴 말)을 돌려준다. 브라우저가 없으면 문서를 그대로 둔다."""
+    sys.path.insert(0, HERE)
+    import bake
+    try:
+        page, count = bake.bake(page)
+    except bake.Unavailable as e:
+        return page, ("그림: Mermaid를 내장했다 (약 2.9MB). 미리 그리지 못한 이유: %s. "
+                      "스크립트가 꺼진 곳(iOS 미리보기 등)에서는 그림 대신 글 목록이 보인다" % e)
+    except bake.Failed as e:
+        return page, "그림: Mermaid를 내장했다 (약 2.9MB). 미리 그리다 멈췄다: %s" % e
+    return page, "그림: %d개를 미리 그려 넣었다 (Mermaid 없이 보인다)" % count
+
+
 def main():
-    if len(sys.argv) != 3:
+    args = [a for a in sys.argv[1:] if a != "--no-bake"]
+    if len(args) != 2:
         print(__doc__)
         sys.exit(2)
-    src, out = sys.argv[1], sys.argv[2]
+    src, out = args
     try:
         with open(src, encoding="utf-8-sig") as f:
             raw = f.read()
@@ -909,11 +926,19 @@ def main():
     if missing:
         sys.exit("템플릿에 자리가 없다: %s" % ", ".join(missing))
     page = re.sub(r"<!--__([A-Z]+)__-->", lambda m: parts[m.group(1)], template)
+    drawing_note = ""
+    if report.uses_mermaid:
+        if "--no-bake" in sys.argv:
+            drawing_note = "그림: Mermaid를 내장했다 (약 2.9MB, --no-bake)"
+        else:
+            page, drawing_note = bake_drawings(page)
     with open(out, "w", encoding="utf-8", newline="\n") as f:
         f.write(page)
 
     unused = [sid for sid in report.source_no if sid not in report.cited]
     print("wrote %s (%s bytes, %s)" % (out, format(os.path.getsize(out), ","), parts["META"]))
+    if drawing_note:
+        print(drawing_note)
     if unused:
         print("본문에서 인용하지 않은 출처: %s (출처 챕터에는 표시된다)" % ", ".join(unused))
 
