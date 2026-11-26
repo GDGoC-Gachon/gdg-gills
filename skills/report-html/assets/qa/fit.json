@@ -210,6 +210,93 @@
        "to": "b"
       }
      ]
+    },
+    {
+     "type": "diagram",
+     "kind": "component",
+     "direction": "TD",
+     "title": "TD로 적은 화살표 없는 그림",
+     "groups": [
+      {
+       "id": "g",
+       "label": "묶음"
+      }
+     ],
+     "nodes": [
+      {
+       "id": "a",
+       "label": "하나",
+       "group": "g"
+      },
+      {
+       "id": "b",
+       "label": "둘",
+       "group": "g"
+      },
+      {
+       "id": "c",
+       "label": "셋",
+       "group": "g"
+      },
+      {
+       "id": "d",
+       "label": "넷",
+       "group": "g"
+      }
+     ]
+    },
+    {
+     "type": "diagram",
+     "kind": "component",
+     "title": "일부만 이어진 그림",
+     "groups": [
+      {
+       "id": "x",
+       "label": "이어진 묶음"
+      },
+      {
+       "id": "y",
+       "label": "이어지지 않은 묶음"
+      }
+     ],
+     "nodes": [
+      {
+       "id": "u",
+       "label": "사용자",
+       "shape": "actor"
+      },
+      {
+       "id": "r",
+       "label": "화면",
+       "group": "x"
+      },
+      {
+       "id": "n1",
+       "label": "하나",
+       "group": "y"
+      },
+      {
+       "id": "n2",
+       "label": "둘",
+       "group": "y"
+      },
+      {
+       "id": "n3",
+       "label": "셋",
+       "group": "y"
+      },
+      {
+       "id": "n4",
+       "label": "넷",
+       "group": "y"
+      }
+     ],
+     "edges": [
+      {
+       "from": "u",
+       "to": "r"
+      }
+     ]
     }
    ]
   },

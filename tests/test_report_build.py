@@ -426,3 +426,22 @@ def test_page_can_be_navigated_without_scripts(tmp_path):
     assert chapters > 2 and all('href="#ch-%d"' % n in outline for n in range(2, chapters + 1))
     assert re.search(r'<a class="menu" href="#outline">', page) and ".js a.menu{display:none}" in page
     assert "html:not(.js) #btn-menu,html:not(.js) .side-foot,html:not(.js) .pager{display:none}" in page
+
+
+def test_narrow_direction_is_marked_per_group(tmp_path):
+    data = copy.deepcopy(STUDY)
+    mixed = {"type": "diagram", "kind": "component", "direction": "TD",
+             "groups": [{"id": "x", "label": "이어진 묶음"}, {"id": "y", "label": "이어지지 않은 묶음"}],
+             "nodes": [{"id": "u", "label": "사용자"}, {"id": "r", "label": "화면", "group": "x"},
+                       {"id": "a", "label": "하나", "group": "y"}, {"id": "b", "label": "둘", "group": "y"}],
+             "edges": [{"from": "u", "to": "r"}]}
+    data["chapters"][1]["blocks"] += [mixed, {**mixed, "direction": "LR", "edges": []}, {**FLOWCHART, "direction": "LR"}]
+    result, out = build(tmp_path, data)
+    assert result.returncode == 0, result.stdout
+    some, none, flow = mermaid_sources(out.read_text(encoding="utf-8"))
+    # 이어진 곳은 위에서 아래로, 이어지지 않은 묶음은 LR이어야 세로로 쌓인다
+    assert some.splitlines()[0] == "flowchart TD" and "%% narrow" not in some.split("subgraph g1")[0]
+    assert '  subgraph g1["이어지지 않은 묶음"]\n    direction TD\n    %% narrow LR' in some
+    assert "%% narrow" not in none
+    assert flow.splitlines()[:2] == ["flowchart LR", "%% narrow TD"]
+

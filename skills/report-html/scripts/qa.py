@@ -28,7 +28,7 @@ import bake  # noqa: E402
 FIXTURES = [("assets/qa/research.json", [], "research.html"), ("assets/qa/research.json", ["--no-bake"], "research-runtime.html"),
             ("assets/qa/study.json", [], "study.html"), ("assets/example-report.json", [], "example.html"),
             # 흔한 크기의 그림만 모은 문서: 넓은 화면에서는 하나도 밀지 않고 보여야 한다
-            ("assets/qa/fit.json", [], "fit.html")]
+            ("assets/qa/fit.json", [], "fit.html"), ("assets/qa/fit.json", ["--no-bake"], "fit-runtime.html")]
 FIT = r"""(desktop) => {
   document.querySelectorAll('.chapter').forEach(c => c.classList.add('active'));
   const out = [];
@@ -36,8 +36,8 @@ FIT = r"""(desktop) => {
     const svg = [...mm.querySelectorAll('svg')].find(s => s.getBoundingClientRect().width > 0);
     if (!svg || mm.scrollWidth <= mm.clientWidth + 1) continue;
     const title = mm.getAttribute('aria-label');
-    // 화살표 없는 그림은 좁은 화면에서도 들어와야 한다 (방향을 바꾸면 넘친다)
-    if (desktop || (svg.querySelector('g.node') && !svg.querySelector('.flowchart-link'))) out.push('밀어야 보이는 그림 "' + title + '"');
+    // 좁은 화면에서는 fit.json에서 제목에 "화살표"가 든 그림(이어지지 않은 노드를 세로로 쌓아야 하는 것)만 들어와야 한다
+    if (desktop || title.includes('화살표')) out.push('밀어야 보이는 그림 "' + title + '"');
   }
   return out;
 }"""
@@ -371,12 +371,12 @@ class Run:
         page.on("pageerror", lambda e: errors.append("스크립트 오류: %s" % e))
         open_doc(page, url)
         self.chapters(page, where, touch, "기본")
+        if self.doc.startswith("fit") and name in KEEP:
+            self.fail(where + " 폭", page.evaluate(FIT, not narrow))
+            open_doc(page, url)
         if name in KEEP and page.locator(".mm-wide").count():
             page.add_style_tag(content=WIDER_LETTERS)
             self.chapters(page, where, touch, "넓은 글자")
-
-        if self.doc == "fit.html" and name.startswith(("Desktop", "iPhone 14")):
-            self.fail(where + " 폭", page.evaluate(FIT, name.startswith("Desktop")))
 
         # 챕터 이동: 메뉴, 소제목, 출처, 이전과 다음
         open_doc(page, url)
