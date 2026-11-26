@@ -2,7 +2,8 @@
 """화면 QA. 사용: python3 scripts/qa.py [문서.html ...]
 문서를 주면 챕터별 화면을 문서 옆 "<이름>.화면" 폴더에 남긴다 (데스크톱과 휴대폰). 남긴 화면은 직접 열어 본다.
 문서를 주지 않으면 assets/qa/의 점검용 문서와 예시를 빌드해 본다. QA_SHOTS=폴더를 주면 모든 화면 크기의 화면을 그 폴더에 남긴다.
-Mermaid 그림이 든 문서는 스크립트를 끈 브라우저(Chromium, 있으면 WebKit), 넓은 글꼴, color-mix가 없는 브라우저도 흉내 내 본다.
+스크립트를 끈 브라우저(Chromium, 있으면 WebKit)에서 죽은 버튼이 없고 링크로 챕터를 오갈 수 있는지도 본다.
+Mermaid 그림이 든 문서는 넓은 글꼴, color-mix가 없는 브라우저도 흉내 내 본다.
 종료 코드: 0 통과, 1 문제 있음, 3 playwright나 브라우저가 없어 건너뜀.
 """
 import glob
@@ -147,6 +148,22 @@ DRAWN = r"""() => {
   }
   return out;
 }"""
+# 스크립트 없이 연 문서: 보이는 것은 모두 동작해야 한다. 버튼은 스크립트가 있어야 움직이므로 보이면 안 된다
+PLAIN = r"""() => {
+  const out = [];
+  const shown = el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden'; };
+  const dead = [...document.querySelectorAll('button')].filter(shown);
+  if (dead.length) out.push('눌러도 반응이 없는 버튼 ' + dead.length + '개 ("' + dead[0].textContent.trim().slice(0, 10) + '")');
+  const hidden = [...document.querySelectorAll('.chapter')].filter(c => !shown(c)).length;
+  if (hidden) out.push('보이지 않는 챕터 ' + hidden + '개');
+  const empty = [...document.querySelectorAll('.side-foot, .pager')].filter(shown).length;
+  if (empty) out.push('버튼이 빠진 빈 자리가 남았다');
+  const total = document.querySelectorAll('.chapter').length;
+  const ways = [...document.querySelectorAll('a[href="#ch-' + total + '"]')].filter(shown).length;
+  if (!ways) out.push('마지막 챕터로 가는 링크가 보이지 않는다');
+  if (document.documentElement.scrollWidth > document.documentElement.clientWidth + 1) out.push('가로 스크롤');
+  return out;
+}"""
 NO_JS = {"휴대폰": dict(viewport={"width": 393, "height": 852}, java_script_enabled=False, **MOBILE),
          "데스크톱": dict(viewport={"width": 1280, "height": 800}, java_script_enabled=False)}
 # 본문 글꼴이 없는 기기를 흉내 낸다: 글자 폭이 10% 넓어져도 글자가 상자 안에 남아야 한다
@@ -215,6 +232,42 @@ class Run:
                 page.evaluate("() => document.querySelectorAll('.chapter.active details').forEach(d => d.open = false)")
             if mode == "기본":
                 self.shot(page, i + 1, page.locator(".chapter.active").get_attribute("data-title") or "")
+
+    def no_script(self, engines, path, doc):
+        """스크립트가 꺼진 곳(파일 미리보기 등)에서 죽은 버튼이 없고 링크로 챕터를 오갈 수 있는지 본다."""
+        uri = pathlib.Path(path).as_uri()
+        for engine_name, engine in engines:
+            for name, options in NO_JS.items():
+                where = "%s / 스크립트 끔 %s%s" % (doc, engine_name, name)
+                context = engine.new_context(**options)
+                try:
+                    page = context.new_page()
+                    page.goto(uri)
+                    self.fail(where, page.evaluate(PLAIN))
+                    total = page.locator(".chapter").count()
+                    height = options["viewport"]["height"]
+                    # 챕터 목록의 링크를 누르면 그 챕터의 제목이 화면 위쪽에, 상단 바에 가리지 않고 보여야 한다
+                    target = min(3, total)
+                    page.locator('a[href="#ch-%d"]:visible' % target).first.click()
+                    page.wait_for_timeout(200)
+                    top = page.evaluate("n => document.getElementById('ch-' + n).getBoundingClientRect().top", target)
+                    end = page.evaluate("() => scrollY + innerHeight >= document.documentElement.scrollHeight - 2")
+                    bar = page.evaluate("() => { const m = [...document.querySelectorAll('.menu')].map(e => e.getBoundingClientRect()).find(r => r.height); return m ? m.bottom : 0; }")
+                    # 문서 끝에 가까운 짧은 챕터는 더 올라올 수 없다
+                    self.expect(where, bar - 1 <= top <= (height if end else height * 0.5), "링크를 누르면 그 챕터가 보여야 한다 (위치 %d, 상단 바 %d)" % (top, bar))
+                    if options["viewport"]["width"] <= 900:
+                        back = page.locator("a.menu:visible")
+                        self.expect(where, back.count() == 1, "좁은 화면에서는 챕터 목록으로 가는 링크가 상단에 있어야 한다")
+                        if back.count():
+                            self.expect(where, back.first.bounding_box()["height"] >= 40, "상단 링크의 누르는 영역이 작다")
+                            back.first.click()
+                            page.wait_for_timeout(200)
+                            top = page.evaluate("() => document.getElementById('ch-1').getBoundingClientRect().top")
+                            self.expect(where, 0 <= top <= height * 0.5, "상단 링크를 누르면 챕터 목록이 보여야 한다 (위치 %d)" % top)
+                except Exception as e:
+                    self.fail(where, ["확인하다 멈춤: %s" % str(e).splitlines()[0]])
+                finally:
+                    context.close()
 
     def drawings(self, browser, webkit, path, doc, folder):
         """Mermaid 그림이 든 문서를 읽는 쪽의 여러 환경으로 본다."""
@@ -405,6 +458,7 @@ def main():
             browser = launch(pw)
             webkit = launch_webkit(pw)
             for path in pages:
+                run.no_script([("", browser)] + ([("WebKit ", webkit)] if webkit else []), path, os.path.basename(path))
                 run.drawings(browser, webkit, path, os.path.basename(path), folder)
                 run.shots = os.path.splitext(path)[0] + ".화면" if given else None
                 if run.shots and os.path.isdir(run.shots):  # 지난 빌드의 화면이 섞이지 않게 한다

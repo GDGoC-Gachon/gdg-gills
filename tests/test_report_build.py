@@ -415,3 +415,13 @@ def test_verify_rejects_broken_baked_drawings(tmp_path):
     (tmp_path / "good.html").write_text(page.replace("</main>", good + "</main>", 1), encoding="utf-8")
     assert run("verify.py", tmp_path / "good.html").returncode == 0
 
+
+def test_page_can_be_navigated_without_scripts(tmp_path):
+    result, out = build(tmp_path, STUDY)
+    page = out.read_text(encoding="utf-8")
+    body = page.split("<body>")[1].split("<script>")[0]
+    # 스크립트가 꺼지면 버튼은 감춰지므로, 챕터마다 링크가 있어야 하고 좁은 화면에는 목록으로 돌아가는 링크가 있어야 한다
+    assert "html:not(.js) button" in page and '<noscript><a class="menu" href="#ch-1">' in body
+    chapters = body.count('<section class="chapter')
+    assert chapters > 2 and all('href="#ch-%d"' % n in body for n in range(1, chapters + 1))
+

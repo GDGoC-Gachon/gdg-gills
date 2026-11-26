@@ -277,6 +277,13 @@ body.blanked .blank{display:block}
   body.present{--scale:1.12}
   body.present main{padding:28px 24px 110px}
 }
+/* 스크립트가 꺼진 곳(파일 미리보기 등): 챕터가 모두 이어져 보인다. 눌러도 반응이 없는 버튼은 감추고 링크로만 오간다 */
+html:not(.js) button,html:not(.js) .side-foot,html:not(.js) .pager{display:none}
+.content > noscript{display:contents}
+a.menu{text-decoration:none}
+html:not(.js) .chapter{scroll-margin-top:24px}
+html:not(.js) .chapter + .chapter{margin-top:96px}
+@media (max-width:900px){ html:not(.js) .chapter{scroll-margin-top:72px} }
 @media (prefers-reduced-motion:reduce){ *{transition:none !important;scroll-behavior:auto !important} }
 
 /* ---------- 인쇄 ---------- */
@@ -324,6 +331,7 @@ body.blanked .blank{display:block}
   <div class="scrim" id="scrim"></div>
   <div class="content">
     <button type="button" class="menu" id="btn-menu" aria-controls="side" aria-expanded="false">챕터 <span class="cur" id="menu-cur"></span></button>
+    <noscript><a class="menu" href="#ch-1">챕터 목록으로</a></noscript>
     <main id="main">
 <!--__CHAPTERS__-->
       <div class="pager">
