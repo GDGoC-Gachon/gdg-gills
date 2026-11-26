@@ -425,7 +425,7 @@ def test_page_can_be_navigated_without_scripts(tmp_path):
     outline = re.search(r'<ol class="outline" id="outline">(.*?)</ol>', page, re.S).group(1)
     assert chapters > 2 and all('href="#ch-%d"' % n in outline for n in range(2, chapters + 1))
     assert re.search(r'<a class="menu" href="#outline">', page) and ".js a.menu{display:none}" in page
-    assert "html:not(.js) #btn-menu,html:not(.js) .side-foot,html:not(.js) .pager{display:none}" in page
+    assert "html:not(.js) #topbar,html:not(.js) .side-foot,html:not(.js) .pager{display:none}" in page
 
 
 def test_narrow_direction_is_marked_per_group(tmp_path):
