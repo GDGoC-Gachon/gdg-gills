@@ -128,10 +128,10 @@ CHECK = r"""(opts) => {
   }
   const pager = [...document.querySelectorAll('.pager button')].filter(shown).map(el => [el, el.getBoundingClientRect()]);
   pairs(pager, '이전과 다음', 0);
-  if (opts.touch) for (const el of document.querySelectorAll('.menu, .pager button, .present-bar button, .check summary, .data summary')) {
+  if (opts.touch) for (const el of document.querySelectorAll('.menu button, a.menu, .pager button, .present-bar button, .check summary, .data summary')) {
     if (!shown(el) || el.disabled) continue;
     const r = el.getBoundingClientRect();
-    if (r.height < 40) out.push('누르기 작은 버튼 ' + Math.round(r.height) + 'px ' + name(el) + ' "' + el.textContent.trim().slice(0, 8) + '"');
+    if (r.height < 44 || r.width < 44) out.push('누르기 작은 버튼 ' + Math.round(r.height) + 'px ' + name(el) + ' "' + el.textContent.trim().slice(0, 8) + '"');
   }
   return out;
 }"""
@@ -390,7 +390,23 @@ class Run:
             box = page.locator("#side").bounding_box()
             self.expect(where, box and box["x"] >= 0 and box["x"] + box["width"] <= options["viewport"]["width"], "메뉴가 화면 안에 열려야 한다")
             self.fail(where + " 메뉴", page.evaluate("""() => [...document.querySelectorAll('.toc > li > a, .side-foot button')]
-                .filter(el => el.getBoundingClientRect().height < 40).map(el => '누르기 작은 메뉴 항목 "' + el.textContent.trim().slice(0, 8) + '"')"""))
+                .filter(el => el.getBoundingClientRect().height < 44).map(el => '누르기 작은 메뉴 항목 "' + el.textContent.trim().slice(0, 8) + '"')"""))
+            # 상단 바: 모드 전환이 메뉴 안에 있음을 알 수 있고, 테마는 메뉴를 열지 않고 바꿀 수 있다
+            self.expect(where, page.locator("#btn-menu").inner_text().startswith("메뉴"), "상단 바의 버튼 이름이 메뉴여야 한다")
+            self.expect(where, page.locator("#btn-present").is_visible() and page.locator("#btn-print").is_visible(), "메뉴 안에 발표 모드와 인쇄가 보여야 한다")
+            if touch:
+                self.expect(where, not page.locator(".side-foot kbd").first.is_visible(), "터치 기기에는 단축키 안내가 보이면 안 된다")
+            page.keyboard.press("Escape")
+            page.wait_for_timeout(250)
+            before = page.evaluate("() => [document.documentElement.getAttribute('data-theme'), getComputedStyle(document.body).backgroundColor].join()")
+            label = page.locator("#btn-theme-top").inner_text()
+            page.locator("#btn-theme-top").click()
+            after = page.evaluate("() => [document.documentElement.getAttribute('data-theme'), getComputedStyle(document.body).backgroundColor].join()")
+            self.expect(where, before != after and label != page.locator("#btn-theme-top").inner_text(), "상단 바의 테마 버튼이 테마와 제 이름을 바꿔야 한다")
+            page.locator("#btn-theme-top").click()
+            page.evaluate("() => { try { localStorage.removeItem('gills-report-theme') } catch (e) {} document.documentElement.removeAttribute('data-theme') }")
+            page.locator("#btn-menu").click()
+            page.wait_for_timeout(250)
         page.locator(".toc > li:nth-child(2) > a").click()
         page.wait_for_timeout(300)
         self.expect(where, page.locator(".chapter.active").get_attribute("id") == "ch-2", "메뉴에서 챕터를 고르면 그 챕터로 가야 한다")
@@ -429,6 +445,7 @@ class Run:
         open_doc(page, url)
         page.keyboard.press("p")
         self.expect(where + " 발표", page.locator("#present-bar").is_visible() and not page.locator("#side").is_visible(), "발표 모드에서 사이드바가 사라지고 아래 바가 보여야 한다")
+        self.expect(where + " 발표", page.locator(".present-bar kbd").first.is_visible() != touch, "단축키 안내는 터치 기기에서만 감춰야 한다")
         self.chapters(page, where, touch, "발표")
         covered = page.evaluate("""() => { window.scrollTo(0, document.documentElement.scrollHeight);
             const last = [...document.querySelectorAll('.chapter.active > *')].pop().getBoundingClientRect();

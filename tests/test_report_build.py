@@ -445,3 +445,13 @@ def test_narrow_direction_is_marked_per_group(tmp_path):
     assert "%% narrow" not in none
     assert flow.splitlines()[:2] == ["flowchart LR", "%% narrow TD"]
 
+
+def test_top_bar_offers_menu_and_theme(tmp_path):
+    import re
+    result, out = build(tmp_path, STUDY)
+    page = out.read_text(encoding="utf-8")
+    bar = re.search(r'<div class="menu" id="topbar">(.*?)</div>', page, re.S).group(1)
+    assert re.search(r'<button type="button" id="btn-menu"[^>]*>메뉴 ', bar) and 'id="btn-theme-top"' in bar
+    assert "$('btn-theme').onclick = $('btn-theme-top').onclick" in page
+    assert "@media (hover:none) and (pointer:coarse){ .side-foot kbd,.present-bar kbd{display:none} }" in page
+
