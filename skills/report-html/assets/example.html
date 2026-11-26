@@ -15,7 +15,7 @@
   --blue:#4285F4; --green:#34A853; --yellow:#F9AB00; --red:#EA4335;
   --bg:#FFFFFF; --soft:#F0F0F0; --ink:#1E1E1E; --ink-2:#5C5C5C; --ink-3:#767676; --line:#E4E4E4; --line-2:#C8C8C8;
   --accent:#4285F4; --warn:#F9AB00; --ok:#34A853;
-  --r:8px; --side-w:272px; --scale:1;
+  --r:8px; --side-w:272px; --scale:1; --pad:clamp(24px,6vw,88px); --col:720px;
 }
 :root[data-theme="dark"]{
   --bg:#1E1E1E; --soft:#2B2B2B; --ink:#F0F0F0; --ink-2:#B8B8B8; --ink-3:#8F8F8F; --line:#353535; --line-2:#505050;
@@ -70,9 +70,9 @@ kbd{font-family:var(--mono);font-size:max(.78em,11px);border:1px solid currentCo
 .menu,.scrim{display:none}
 
 /* ---------- 본문 ---------- */
-main{padding:72px clamp(24px,6vw,88px) 96px;min-width:0}
+main{padding:72px var(--pad) 96px;min-width:0}
 /* 챕터 해시로 열 때 브라우저가 제목 아래로 스크롤하지 않게 여백을 크게 잡는다 */
-.chapter{max-width:720px;margin:0 auto;font-size:calc(1em * var(--scale));scroll-margin-top:100vh}
+.chapter{max-width:var(--col);margin:0 auto;font-size:calc(1em * var(--scale));scroll-margin-top:100vh}
 .js .chapter:not(.active){display:none}
 .eyebrow{display:flex;gap:12px;align-items:baseline;margin:0 0 16px;font-size:.8em;color:var(--ink-3)}
 .eyebrow .n{font-family:var(--mono)}
@@ -216,15 +216,21 @@ td{border-bottom:1px solid var(--line)}
 .timeline .done .tl-body::before{background:var(--ok);border-color:var(--ok)}
 .timeline .doing .tl-body::before{background:var(--accent);border-color:var(--accent)}
 /* Mermaid가 그리는 순서도, 컴포넌트, 시퀀스. 색은 아래 MM_CSS가 토큰으로 입힌다 */
-.mm{margin:0}
+/* 넓은 화면에서는 그림이 본문 양옆의 빈 자리까지 쓴다(--bleed). 본문보다 좁은 그림은 본문 왼쪽에 맞춘다 */
+.chapter{--bleed:0px}
+@supports (width:1cqw){ @media screen and (min-width:901px){
+  main{container-type:inline-size}
+  .chapter{--bleed:max(0px,calc((100cqw - min(var(--col),100cqw)) / 2 + var(--pad) - 24px))}
+} }
+.mm{margin:0 calc(-1 * var(--bleed))}
 /* 넘치면 가장 작은 글자가 11px이 되는 0.92배까지만 줄이고, 그래도 넘치면 옆으로 밀어서 본다 */
-.mm svg{display:block;width:calc(var(--mw) * var(--scale));max-width:max(100%,calc(var(--mw) * 0.92));height:auto}
+.mm svg{display:block;width:calc(var(--mw) * var(--scale));max-width:max(100%,calc(var(--mw) * 0.92));height:auto;margin-left:clamp(0px,calc((100% - var(--mw) * var(--scale)) / 2),var(--bleed))}
 /* 미리 그려 넣은 그림은 넓은 화면용과 좁은 화면용이 함께 들어 있다 */
 .mm-narrow{display:none}
 @media screen and (max-width:640px){.mm-wide{display:none}.mm-narrow{display:block}}
 /* 상자는 글자를 벌려 잰 폭이라 글자보다 넓다. 글자를 그 가운데에 둔다 */
 .mm-wide foreignObject>div,.mm-narrow foreignObject>div{display:block!important}
-.mm.can-scroll::before{content:"옆으로 밀어서 보기 →";display:block;position:sticky;left:0;margin-bottom:10px;font-size:12px;color:var(--ink-3)}
+.mm.can-scroll::before{content:"옆으로 밀어서 보기 →";display:block;position:sticky;left:var(--bleed);margin:0 0 10px var(--bleed);font-size:12px;color:var(--ink-3)}
 .mm.can-scroll:not(.at-end){-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 36px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 36px),transparent)}
 .js pre.mermaid{margin:0;padding:0;background:none;color:transparent;font-size:0;line-height:0;overflow:visible}
 html:not(.js) pre.mermaid,.mm.failed pre.mermaid{display:none}
@@ -246,8 +252,8 @@ html:not(.js) pre.mermaid,.mm.failed pre.mermaid{display:none}
 body.present{--scale:1.4}
 body.present .shell{grid-template-columns:minmax(0,1fr)}
 body.present .side,body.present .menu,body.present .pager{display:none}
-body.present main{padding:8vh 8vw 120px}
-body.present .chapter{max-width:1120px}
+body.present{--pad:8vw;--col:1120px}
+body.present main{padding:8vh var(--pad) 120px}
 body.present .present-bar{display:flex;position:fixed;left:0;right:0;bottom:0;align-items:center;gap:16px;padding:10px 20px;background:var(--bg);border-top:1px solid var(--line);color:var(--ink-2);font-size:13px;z-index:30}
 .present-bar .track{flex:1;height:2px;background:var(--line)}
 .present-bar .fill{height:100%;width:0;background:var(--accent)}
@@ -303,6 +309,7 @@ html:not(.js) .chapter,html:not(.js) .outline{scroll-margin-top:24px}
   .scroll{overflow:visible}
   tr,figure,.callout,.check,.sources li,.flow li,.tl-body{break-inside:avoid}
   .plot svg{min-width:0}
+  .chapter{--bleed:0px !important}
   .mm svg{width:var(--mw);max-width:100%}
   .mm.can-scroll::before{display:none}
   .mm.can-scroll{-webkit-mask-image:none!important;mask-image:none!important}
@@ -622,12 +629,13 @@ html:not(.js) .chapter,html:not(.js) .outline{scroll-margin-top:24px}
           primaryBorderColor: '#C8C8C8', primaryTextColor: '#1E1E1E', lineColor: '#767676', noteBkgColor: '#F0F0F0', noteBorderColor: '#F0F0F0' },
         flowchart: { curve: 'basis', nodeSpacing: narrow ? 20 : 44, rankSpacing: narrow ? 44 : 52, padding: narrow ? 8 : 14, wrappingWidth: narrow ? 150 : 210, useMaxWidth: false, htmlLabels: true, subGraphTitleMargin: { top: 6, bottom: 14 } },
         // 시퀀스의 글자 폭은 설정의 글자 크기로 잰다. 보이는 크기보다 크게 재서 여유를 둔다
-        sequence: { actorFontSize: BAKE ? 16 : 14, noteFontSize: BAKE ? 16 : 14, useMaxWidth: false, mirrorActors: false, actorMargin: narrow ? 18 : 56, messageMargin: 38, boxMargin: 6, boxTextMargin: 6, noteMargin: 10, height: 44, width: narrow ? 104 : 140 },
+        sequence: { actorFontSize: BAKE ? 16 : 14, noteFontSize: BAKE ? 16 : 14, useMaxWidth: false, mirrorActors: false, actorMargin: narrow ? 18 : 44, messageMargin: 38, boxMargin: 6, boxTextMargin: 6, noteMargin: 10, height: 44, width: narrow ? 104 : 140 },
         themeCSS: MM_CSS
       });
       // 하나씩 그려서, 하나가 실패해도 나머지는 그리고 크기를 맞춘다
       [].forEach.call(document.querySelectorAll('pre.mermaid'), function (pre) {
-        if (narrow) pre.textContent = pre.textContent.replace(/^(\s*(?:flowchart|direction)) LR$/gm, '$1 TD');
+        // 좁은 화면에서 쓸 방향은 build.py가 줄마다 적어 둔다 (%% narrow)
+        if (narrow) pre.textContent = pre.textContent.replace(/^([ \t]*(?:flowchart|direction)) (?:TD|LR)\n[ \t]*%% narrow (TD|LR)$/gm, '$1 $2');
         ready = ready.then(function () { return mermaid.run({ nodes: [pre] }); }).then(function () {
           var svg = pre.querySelector('svg'), box = svg && svg.viewBox.baseVal;
           if (!svg) throw new Error('no svg');

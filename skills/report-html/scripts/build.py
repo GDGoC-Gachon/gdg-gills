@@ -515,6 +515,13 @@ class Report:
             self.err(where, "true 또는 false여야 한다")
         return value is True
 
+    @staticmethod
+    def flow(direction, connected):
+        """방향 줄들. 좁은 화면에서 쓸 방향이 다르면 템플릿이 읽는 표시를 붙인다.
+        화살표로 이어진 것은 위에서 아래로, 이어지지 않은 것은 방향과 엇갈리게 놓이므로 LR이어야 세로로 쌓인다."""
+        narrow = "TD" if connected else "LR"
+        return [direction] if narrow == direction else [direction, "%% narrow " + narrow]
+
     def direction(self, block, where, default):
         value = block.get("direction", default)
         if not self.one_of(value, ("TD", "LR")):
@@ -544,7 +551,7 @@ class Report:
         direction = self.direction(block, where, "TD")
         if len(self.errors) > before:
             return ""
-        lines = ["flowchart " + direction]
+        lines = ["flowchart " + self.flow(direction, True)[0]] + self.flow(direction, True)[1:]
         for nid in order:
             key, shape, label, _ = nodes[nid]
             lines.append("  " + key + MM_SHAPES[shape] % mm_text(label))
@@ -592,6 +599,15 @@ class Report:
         if len(self.errors) > before:
             return ""
 
+        def inside(nid, gid):
+            at = member[nid]
+            while at is not None and at != gid:
+                at = groups[at][2]
+            return at == gid
+
+        def connected(gid):
+            return any(inside(end, gid) for u, v, _, _ in edges for end in (u, v))
+
         def emit(parent, indent):
             out = []
             for nid in order:
@@ -601,14 +617,17 @@ class Report:
             for gid in group_order:
                 if groups[gid][2] == parent:
                     out.append('%ssubgraph %s["%s"]' % (indent, groups[gid][0], mm_text(groups[gid][1])))
-                    out.append("%s  direction %s" % (indent, direction))
+                    way = self.flow(direction, connected(gid))
+                    out.append("%s  direction %s" % (indent, way[0]))
+                    out.extend(indent + "  " + extra for extra in way[1:])
                     out.extend(emit(gid, indent + "  "))
                     out.append(indent + "end")
             return out
 
         texts = ["%s: %s" % (html.escape(groups[g][1]), ", ".join(html.escape(nodes[n][2]) for n in order if member[n] == g) or "비어 있음")
                  for g in group_order]
-        lines = ["flowchart " + direction] + emit(None, "  ") + self.edge_lines(nodes, edges)
+        way = self.flow(direction, bool(edges))
+        lines = ["flowchart " + way[0]] + way[1:] + emit(None, "  ") + self.edge_lines(nodes, edges)
         return self.mermaid(lines, texts + self.edge_texts(nodes, edges), title or "컴포넌트 다이어그램")
 
     def diagram_sequence(self, block, where, title):

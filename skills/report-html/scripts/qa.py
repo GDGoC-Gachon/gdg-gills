@@ -26,7 +26,21 @@ sys.path.insert(0, HERE)
 import bake  # noqa: E402
 # (내용 파일, build.py에 더 줄 인자, 결과 파일 이름). 그림을 미리 그려 넣은 판과 Mermaid를 내장한 판을 둘 다 본다
 FIXTURES = [("assets/qa/research.json", [], "research.html"), ("assets/qa/research.json", ["--no-bake"], "research-runtime.html"),
-            ("assets/qa/study.json", [], "study.html"), ("assets/example-report.json", [], "example.html")]
+            ("assets/qa/study.json", [], "study.html"), ("assets/example-report.json", [], "example.html"),
+            # 흔한 크기의 그림만 모은 문서: 넓은 화면에서는 하나도 밀지 않고 보여야 한다
+            ("assets/qa/fit.json", [], "fit.html"), ("assets/qa/fit.json", ["--no-bake"], "fit-runtime.html")]
+FIT = r"""(desktop) => {
+  document.querySelectorAll('.chapter').forEach(c => c.classList.add('active'));
+  const out = [];
+  for (const mm of document.querySelectorAll('.mm')) {
+    const svg = [...mm.querySelectorAll('svg')].find(s => s.getBoundingClientRect().width > 0);
+    if (!svg || mm.scrollWidth <= mm.clientWidth + 1) continue;
+    const title = mm.getAttribute('aria-label');
+    // 좁은 화면에서는 fit.json에서 제목에 "화살표"가 든 그림(이어지지 않은 노드를 세로로 쌓아야 하는 것)만 들어와야 한다
+    if (desktop || title.includes('화살표')) out.push('밀어야 보이는 그림 "' + title + '"');
+  }
+  return out;
+}"""
 MOBILE = dict(device_scale_factor=2, is_mobile=True, has_touch=True)
 DEVICES = {
     "Small 320x568": dict(viewport={"width": 320, "height": 568}, **MOBILE),
@@ -357,6 +371,9 @@ class Run:
         page.on("pageerror", lambda e: errors.append("스크립트 오류: %s" % e))
         open_doc(page, url)
         self.chapters(page, where, touch, "기본")
+        if self.doc.startswith("fit") and name in KEEP:
+            self.fail(where + " 폭", page.evaluate(FIT, not narrow))
+            open_doc(page, url)
         if name in KEEP and page.locator(".mm-wide").count():
             page.add_style_tag(content=WIDER_LETTERS)
             self.chapters(page, where, touch, "넓은 글자")
