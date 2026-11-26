@@ -233,9 +233,24 @@ class Run:
             if mode == "기본":
                 self.shot(page, i + 1, page.locator(".chapter.active").get_attribute("data-title") or "")
 
-    def no_script(self, engines, path, doc):
+    def no_script(self, engines, path, doc, folder):
         """스크립트가 꺼진 곳(파일 미리보기 등)에서 죽은 버튼이 없고 링크로 챕터를 오갈 수 있는지 본다."""
         uri = pathlib.Path(path).as_uri()
+        # 스크립트가 꺼지지는 않았지만 막힌 곳(noscript가 보이지 않는다)에서도 같아야 한다
+        with open(path, encoding="utf-8") as f:
+            blocked = re.sub(r"(<script\b[^>]*>).*?(</script>)", r"\1\2", f.read(), flags=re.S)
+        copy = os.path.join(folder, "blocked.html")
+        with open(copy, "w", encoding="utf-8", newline="\n") as f:
+            f.write(blocked)
+        context = engines[0][1].new_context(viewport={"width": 393, "height": 852}, **MOBILE)
+        try:
+            page = context.new_page()
+            page.goto(pathlib.Path(copy).as_uri())
+            where = "%s / 스크립트 막힘 휴대폰" % doc
+            self.fail(where, page.evaluate(PLAIN))
+            self.expect(where, page.locator("a.menu:visible").count() == 1, "챕터 목록으로 가는 링크가 상단에 있어야 한다")
+        finally:
+            context.close()
         for engine_name, engine in engines:
             for name, options in NO_JS.items():
                 where = "%s / 스크립트 끔 %s%s" % (doc, engine_name, name)
@@ -244,32 +259,34 @@ class Run:
                     page = context.new_page()
                     page.goto(uri)
                     self.fail(where, page.evaluate(PLAIN))
-                    total = page.locator(".chapter").count()
+                    if page.locator(".mm-wide").count():
+                        self.fail(where + " 그림", page.evaluate(DRAWN))
                     height = options["viewport"]["height"]
-                    # 챕터 목록의 링크를 누르면 그 챕터의 제목이 화면 위쪽에, 상단 바에 가리지 않고 보여야 한다
-                    target = min(3, total)
-                    page.locator('a[href="#ch-%d"]:visible' % target).first.click()
+                    bar = "() => { const m = [...document.querySelectorAll('.menu')].map(e => e.getBoundingClientRect()).find(r => r.height); return m ? m.bottom : 0; }"
+                    top = "id => document.getElementById(id).getBoundingClientRect().top"
+                    # 챕터 링크: 그 챕터의 제목이 화면 위쪽에, 상단 바에 가리지 않고 보여야 한다
+                    page.locator('a[href="#ch-2"]:visible').first.click(timeout=3000)
                     page.wait_for_timeout(200)
-                    top = page.evaluate("n => document.getElementById('ch-' + n).getBoundingClientRect().top", target)
-                    end = page.evaluate("() => scrollY + innerHeight >= document.documentElement.scrollHeight - 2")
-                    bar = page.evaluate("() => { const m = [...document.querySelectorAll('.menu')].map(e => e.getBoundingClientRect()).find(r => r.height); return m ? m.bottom : 0; }")
-                    # 문서 끝에 가까운 짧은 챕터는 더 올라올 수 없다
-                    self.expect(where, bar - 1 <= top <= (height if end else height * 0.5), "링크를 누르면 그 챕터가 보여야 한다 (위치 %d, 상단 바 %d)" % (top, bar))
+                    at, under = page.evaluate(top, "ch-2"), page.evaluate(bar)
+                    # 문서가 짧아 더 내려갈 수 없으면 위쪽까지 올라오지 못한다
+                    limit = height - 100 if page.evaluate("() => scrollY + innerHeight >= document.documentElement.scrollHeight - 2") else height * 0.5
+                    self.expect(where, under - 1 <= at <= limit, "링크를 누르면 그 챕터가 보여야 한다 (위치 %d, 상단 바 %d)" % (at, under))
                     if options["viewport"]["width"] <= 900:
                         back = page.locator("a.menu:visible")
                         self.expect(where, back.count() == 1, "좁은 화면에서는 챕터 목록으로 가는 링크가 상단에 있어야 한다")
                         if back.count():
                             self.expect(where, back.first.bounding_box()["height"] >= 40, "상단 링크의 누르는 영역이 작다")
-                            back.first.click()
+                            page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
+                            back.first.click(timeout=3000)
                             page.wait_for_timeout(200)
-                            top = page.evaluate("() => document.getElementById('ch-1').getBoundingClientRect().top")
-                            self.expect(where, 0 <= top <= height * 0.5, "상단 링크를 누르면 챕터 목록이 보여야 한다 (위치 %d)" % top)
+                            at, under = page.evaluate(top, "outline"), page.evaluate(bar)
+                            self.expect(where, under - 1 <= at <= height * 0.5, "상단 링크를 누르면 챕터 목록이 보여야 한다 (위치 %d, 상단 바 %d)" % (at, under))
                 except Exception as e:
                     self.fail(where, ["확인하다 멈춤: %s" % str(e).splitlines()[0]])
                 finally:
                     context.close()
 
-    def drawings(self, browser, webkit, path, doc, folder):
+    def drawings(self, browser, path, doc, folder):
         """Mermaid 그림이 든 문서를 읽는 쪽의 여러 환경으로 본다."""
         with open(path, encoding="utf-8") as f:
             html = f.read()
@@ -304,10 +321,6 @@ class Run:
         look(browser, desktop, "color-mix 없음", variant("no-mix.html", lambda h: h.replace("color-mix(", "no-mix(")),
              prepare=lambda page: page.evaluate("() => document.querySelectorAll('.chapter').forEach(c => c.classList.add('active'))"))
         if baked:
-            for name, options in NO_JS.items():
-                look(browser, options, "스크립트 끔 " + name)
-                if webkit:
-                    look(webkit, options, "스크립트 끔 WebKit " + name)
             # 기기 설정이 다크면 스크립트 없이도 그림의 색이 따라 바뀐다
             look(browser, dict(NO_JS["휴대폰"], color_scheme="dark"), "스크립트 끔 다크", check="""() => {
                 const lum = c => { const [r, g, b] = c.match(/[\\d.]+/g).map(Number).map(v => c.startsWith('color(') ? v * 255 : v); return (r * 299 + g * 587 + b * 114) / 1000; };
@@ -458,8 +471,8 @@ def main():
             browser = launch(pw)
             webkit = launch_webkit(pw)
             for path in pages:
-                run.no_script([("", browser)] + ([("WebKit ", webkit)] if webkit else []), path, os.path.basename(path))
-                run.drawings(browser, webkit, path, os.path.basename(path), folder)
+                run.no_script([("", browser)] + ([("WebKit ", webkit)] if webkit else []), path, os.path.basename(path), folder)
+                run.drawings(browser, path, os.path.basename(path), folder)
                 run.shots = os.path.splitext(path)[0] + ".화면" if given else None
                 if run.shots and os.path.isdir(run.shots):  # 지난 빌드의 화면이 섞이지 않게 한다
                     for old in os.listdir(run.shots):

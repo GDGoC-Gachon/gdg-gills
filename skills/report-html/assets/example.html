@@ -277,13 +277,14 @@ body.blanked .blank{display:block}
   body.present{--scale:1.12}
   body.present main{padding:28px 24px 110px}
 }
-/* 스크립트가 꺼진 곳(파일 미리보기 등): 챕터가 모두 이어져 보인다. 눌러도 반응이 없는 버튼은 감추고 링크로만 오간다 */
-html:not(.js) button,html:not(.js) .side-foot,html:not(.js) .pager{display:none}
-.content > noscript{display:contents}
+/* 스크립트가 돌지 않는 곳(파일 미리보기 등): 챕터가 모두 이어져 보인다. 스크립트로만 움직이는 것은 감추고 링크로 오간다.
+   noscript는 스크립트가 막혔을 뿐 꺼지지 않은 곳에서는 보이지 않아서, .js가 붙었는지로 가른다 */
+html:not(.js) #btn-menu,html:not(.js) .side-foot,html:not(.js) .pager{display:none}
 a.menu{text-decoration:none}
-html:not(.js) .chapter{scroll-margin-top:24px}
-html:not(.js) .chapter + .chapter{margin-top:96px}
-@media (max-width:900px){ html:not(.js) .chapter{scroll-margin-top:72px} }
+.js a.menu{display:none}
+html:not(.js) .chapter,html:not(.js) .outline{scroll-margin-top:24px}
+@media screen{ html:not(.js) .chapter + .chapter{margin-top:96px} }
+@media (max-width:900px){ html:not(.js) .chapter,html:not(.js) .outline{scroll-margin-top:72px} }
 @media (prefers-reduced-motion:reduce){ *{transition:none !important;scroll-behavior:auto !important} }
 
 /* ---------- 인쇄 ---------- */
@@ -338,7 +339,7 @@ html:not(.js) .chapter + .chapter{margin-top:96px}
   <div class="scrim" id="scrim"></div>
   <div class="content">
     <button type="button" class="menu" id="btn-menu" aria-controls="side" aria-expanded="false">챕터 <span class="cur" id="menu-cur"></span></button>
-    <noscript><a class="menu" href="#ch-1">챕터 목록으로</a></noscript>
+    <a class="menu" href="#outline">챕터 목록으로</a>
     <main id="main">
       <section class="chapter" id="ch-1" data-title="개요" aria-labelledby="ch-1-t">
 <p class="eyebrow"><span class="n"><b>01</b> / 08</span><span>팀 프로젝트</span></p>
@@ -346,7 +347,7 @@ html:not(.js) .chapter + .chapter{margin-top:96px}
 <p class="subtitle">소프트웨어공학 팀 프로젝트 3조 (예시 문서)</p>
 <ul class="byline"><li><b>작성</b>김하늘, 이도윤, 박서연</li><li><b>날짜</b>2026-11-24</li></ul>
 <div class="summary"><span class="label">요약</span><p>분실물 등록과 검색 화면은 동작하고, 알림 기능은 절반쯤 만들었다. 최종 발표까지 2주가 남았고, 사진 저장 방식 하나를 이번 주 안에 정해야 일정이 지켜진다.</p><p>이 문서는 형식을 보여 주려고 만든 예시이며, 내용은 실제 프로젝트가 아니다.</p></div>
-<ol class="outline"><li><a href="#ch-2"><span class="num">02</span><span>목표와 범위</span></a></li><li><a href="#ch-3"><span class="num">03</span><span>등록과 검색</span><span class="role">진행 내용</span></a></li><li><a href="#ch-4"><span class="num">04</span><span>알림</span><span class="role">진행 내용</span></a></li><li><a href="#ch-5"><span class="num">05</span><span>역할과 일정</span></a></li><li><a href="#ch-6"><span class="num">06</span><span>문제와 결정할 것</span></a></li><li><a href="#ch-7"><span class="num">07</span><span>다음 할 일</span></a></li><li><a href="#ch-8"><span class="num">08</span><span>출처</span></a></li></ol>
+<ol class="outline" id="outline"><li><a href="#ch-2"><span class="num">02</span><span>목표와 범위</span></a></li><li><a href="#ch-3"><span class="num">03</span><span>등록과 검색</span><span class="role">진행 내용</span></a></li><li><a href="#ch-4"><span class="num">04</span><span>알림</span><span class="role">진행 내용</span></a></li><li><a href="#ch-5"><span class="num">05</span><span>역할과 일정</span></a></li><li><a href="#ch-6"><span class="num">06</span><span>문제와 결정할 것</span></a></li><li><a href="#ch-7"><span class="num">07</span><span>다음 할 일</span></a></li><li><a href="#ch-8"><span class="num">08</span><span>출처</span></a></li></ol>
       </section>
       <section class="chapter" id="ch-2" data-title="목표와 범위" aria-labelledby="ch-2-t">
 <p class="eyebrow"><span class="n"><b>02</b> / 08</span><span>목표와 범위</span></p>

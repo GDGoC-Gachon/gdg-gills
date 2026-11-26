@@ -417,11 +417,12 @@ def test_verify_rejects_broken_baked_drawings(tmp_path):
 
 
 def test_page_can_be_navigated_without_scripts(tmp_path):
+    import re
     result, out = build(tmp_path, STUDY)
     page = out.read_text(encoding="utf-8")
-    body = page.split("<body>")[1].split("<script>")[0]
-    # 스크립트가 꺼지면 버튼은 감춰지므로, 챕터마다 링크가 있어야 하고 좁은 화면에는 목록으로 돌아가는 링크가 있어야 한다
-    assert "html:not(.js) button" in page and '<noscript><a class="menu" href="#ch-1">' in body
-    chapters = body.count('<section class="chapter')
-    assert chapters > 2 and all('href="#ch-%d"' % n in body for n in range(1, chapters + 1))
-
+    assert result.returncode == 0, result.stdout
+    chapters = len(re.findall(r'<section class="chapter"', page))
+    outline = re.search(r'<ol class="outline" id="outline">(.*?)</ol>', page, re.S).group(1)
+    assert chapters > 2 and all('href="#ch-%d"' % n in outline for n in range(2, chapters + 1))
+    assert re.search(r'<a class="menu" href="#outline">', page) and ".js a.menu{display:none}" in page
+    assert "html:not(.js) #btn-menu,html:not(.js) .side-foot,html:not(.js) .pager{display:none}" in page
