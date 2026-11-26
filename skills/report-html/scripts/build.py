@@ -863,7 +863,7 @@ class Report:
             add(*item)
         cover = ('<p class="eyebrow"><span class="n"><b>01</b> / %02d</span><span>%s</span></p>\n<h1 id="ch-1-t" tabindex="-1">%s</h1>\n%s'
                  '<ul class="byline">%s</ul>\n<div class="summary"><span class="label">요약</span>%s</div>\n'
-                 '<ol class="outline">%s</ol>') % (
+                 '<ol class="outline" id="outline">%s</ol>') % (
             total, html.escape(kind_label), html.escape(title),
             '<p class="subtitle">%s</p>\n' % html.escape(subtitle) if subtitle else "",
             "".join(byline), summary, "".join(outline))
