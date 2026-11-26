@@ -192,7 +192,7 @@ def test_small_values_and_deep_tree_edges(tmp_path):
     assert page.count('class="mute"') == 2 and "넷" in page
 
 
-@pytest.mark.parametrize("name", ["research", "study"])
+@pytest.mark.parametrize("name", ["research", "study", "fit"])
 def test_qa_fixtures_build_and_verify(tmp_path, name):
     out = tmp_path / "out.html"
     result = run("build.py", SKILL / "assets" / "qa" / (name + ".json"), out, "--no-bake")

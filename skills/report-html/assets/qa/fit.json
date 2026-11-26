@@ -1,0 +1,232 @@
+{
+ "kind": "research",
+ "title": "흔한 크기의 그림",
+ "authors": [
+  "점검"
+ ],
+ "date": "2026-11-27",
+ "summary": "넓은 화면에서 밀지 않고 보여야 하는 그림을 모았다.",
+ "chapters": [
+  {
+   "role": "background",
+   "blocks": [
+    {
+     "type": "text",
+     "text": "본문보다 넓은 그림이 양옆 자리를 쓰는지 본다."
+    }
+   ]
+  },
+  {
+   "role": "findings",
+   "title": "넓은 그림",
+   "blocks": [
+    {
+     "type": "diagram",
+     "kind": "sequence",
+     "title": "참여자 5명",
+     "numbered": true,
+     "participants": [
+      {
+       "id": "a",
+       "label": "주운 사람"
+      },
+      {
+       "id": "b",
+       "label": "등록 화면"
+      },
+      {
+       "id": "c",
+       "label": "서버"
+      },
+      {
+       "id": "d",
+       "label": "저장소"
+      },
+      {
+       "id": "e",
+       "label": "찾는 사람"
+      }
+     ],
+     "messages": [
+      {
+       "from": "a",
+       "to": "b",
+       "text": "사진을 올린다"
+      },
+      {
+       "from": "b",
+       "to": "c",
+       "text": "등록 요청"
+      },
+      {
+       "from": "c",
+       "to": "d",
+       "text": "저장한다"
+      },
+      {
+       "from": "d",
+       "to": "c",
+       "text": "저장 완료",
+       "kind": "reply"
+      },
+      {
+       "kind": "note",
+       "over": [
+        "c"
+       ],
+       "text": "키워드를 찾는다"
+      },
+      {
+       "from": "c",
+       "to": "e",
+       "text": "알림"
+      }
+     ]
+    },
+    {
+     "type": "diagram",
+     "kind": "component",
+     "title": "옆으로 놓은 컴포넌트",
+     "groups": [
+      {
+       "id": "app",
+       "label": "앱"
+      },
+      {
+       "id": "ui",
+       "label": "화면",
+       "parent": "app"
+      }
+     ],
+     "nodes": [
+      {
+       "id": "u",
+       "label": "학생",
+       "shape": "actor"
+      },
+      {
+       "id": "r",
+       "label": "등록 화면",
+       "group": "ui"
+      },
+      {
+       "id": "s",
+       "label": "검색 화면",
+       "group": "ui"
+      },
+      {
+       "id": "h",
+       "label": "요청 처리",
+       "group": "app"
+      },
+      {
+       "id": "d",
+       "label": "저장소",
+       "shape": "db"
+      }
+     ],
+     "edges": [
+      {
+       "from": "u",
+       "to": "r"
+      },
+      {
+       "from": "u",
+       "to": "s"
+      },
+      {
+       "from": "r",
+       "to": "h",
+       "label": "등록"
+      },
+      {
+       "from": "s",
+       "to": "h",
+       "label": "조회"
+      },
+      {
+       "from": "h",
+       "to": "d"
+      }
+     ]
+    },
+    {
+     "type": "diagram",
+     "kind": "component",
+     "title": "화살표 없는 중첩",
+     "groups": [
+      {
+       "id": "doc",
+       "label": "보고서"
+      },
+      {
+       "id": "ch",
+       "label": "챕터",
+       "parent": "doc"
+      }
+     ],
+     "nodes": [
+      {
+       "id": "src",
+       "label": "출처",
+       "group": "doc"
+      },
+      {
+       "id": "t",
+       "label": "문단과 표",
+       "group": "ch"
+      },
+      {
+       "id": "c",
+       "label": "차트",
+       "group": "ch"
+      },
+      {
+       "id": "d",
+       "label": "다이어그램",
+       "group": "ch"
+      }
+     ]
+    },
+    {
+     "type": "diagram",
+     "kind": "flowchart",
+     "title": "본문보다 좁은 그림",
+     "nodes": [
+      {
+       "id": "a",
+       "label": "시작",
+       "shape": "start"
+      },
+      {
+       "id": "b",
+       "label": "끝",
+       "shape": "end"
+      }
+     ],
+     "edges": [
+      {
+       "from": "a",
+       "to": "b"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "role": "conclusion",
+   "blocks": [
+    {
+     "type": "text",
+     "text": "끝."
+    }
+   ]
+  }
+ ],
+ "sources": [
+  {
+   "id": "s1",
+   "title": "점검용 문서"
+  }
+ ]
+}
