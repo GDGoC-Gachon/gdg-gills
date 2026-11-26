@@ -65,7 +65,7 @@ CHECK = r"""(opts) => {
   const hit = (a, b, gap) => a.left < b.right - gap && a.right > b.left + gap && a.top < b.bottom - gap && a.bottom > b.top + gap;
   if (de.scrollWidth > vw + 1) out.push('가로 스크롤 ' + (de.scrollWidth - vw) + 'px');
   const scope = document.querySelector('.chapter.active');
-  const all = [...scope.querySelectorAll('*'), ...document.querySelectorAll('.pager *, .menu, .menu *, .present-bar *')];
+  const all = [...scope.querySelectorAll('*'), ...document.querySelectorAll('.pager *, .topbar, .topbar *, .present-bar *')];
   for (const el of all) {
     if (!shown(el) || scrolls(el) || el.classList.contains('sr')) continue;
     const r = el.getBoundingClientRect();
@@ -128,10 +128,10 @@ CHECK = r"""(opts) => {
   }
   const pager = [...document.querySelectorAll('.pager button')].filter(shown).map(el => [el, el.getBoundingClientRect()]);
   pairs(pager, '이전과 다음', 0);
-  if (opts.touch) for (const el of document.querySelectorAll('.menu button, a.menu, .pager button, .present-bar button, .check summary, .data summary')) {
+  if (opts.touch) for (const el of document.querySelectorAll('.topbar button, .topbar a, .pager button, .present-bar button, .check summary, .data summary')) {
     if (!shown(el) || el.disabled) continue;
     const r = el.getBoundingClientRect();
-    if (r.height < 44 || r.width < 44) out.push('누르기 작은 버튼 ' + Math.round(r.height) + 'px ' + name(el) + ' "' + el.textContent.trim().slice(0, 8) + '"');
+    if (r.height < 44 || r.width < 44) out.push('누르기 작은 버튼 ' + Math.round(r.width) + 'x' + Math.round(r.height) + 'px ' + name(el) + ' "' + el.textContent.trim().slice(0, 8) + '"');
   }
   return out;
 }"""
@@ -198,6 +198,14 @@ def build_fixtures(folder):
             sys.exit(3 if "미리 그리지 못한 이유" in r.stdout else 1)
         pages.append(out)
     return pages
+
+
+def open_menu(page):
+    page.locator("#btn-menu").click()
+    try:  # 열리는 움직임이 끝날 때까지 기다린다. 정해진 시간만 기다리면 느린 기기에서 가끔 틀린다
+        page.wait_for_function("() => document.querySelector('#side').getBoundingClientRect().x >= 0", timeout=3000)
+    except Exception:
+        pass
 
 
 def open_doc(page, url):
@@ -276,7 +284,7 @@ class Run:
                     if page.locator(".mm-wide").count():
                         self.fail(where + " 그림", page.evaluate(DRAWN))
                     height = options["viewport"]["height"]
-                    bar = "() => { const m = [...document.querySelectorAll('.menu')].map(e => e.getBoundingClientRect()).find(r => r.height); return m ? m.bottom : 0; }"
+                    bar = "() => document.querySelector('.topbar').getBoundingClientRect().bottom"
                     top = "id => document.getElementById(id).getBoundingClientRect().top"
                     # 챕터 링크: 그 챕터의 제목이 화면 위쪽에, 상단 바에 가리지 않고 보여야 한다
                     page.locator('a[href="#ch-2"]:visible').first.click(timeout=3000)
@@ -382,14 +390,10 @@ class Run:
         open_doc(page, url)
         if narrow:
             self.expect(where, page.locator("#side").evaluate("el => getComputedStyle(el).visibility") == "hidden", "닫힌 메뉴가 숨겨져 있어야 한다")
-            page.locator("#btn-menu").click()
-            try:  # 열리는 움직임이 끝날 때까지 기다린다. 정해진 시간만 기다리면 느린 기기에서 가끔 틀린다
-                page.wait_for_function("() => document.querySelector('#side').getBoundingClientRect().x >= 0", timeout=3000)
-            except Exception:
-                pass
+            open_menu(page)
             box = page.locator("#side").bounding_box()
             self.expect(where, box and box["x"] >= 0 and box["x"] + box["width"] <= options["viewport"]["width"], "메뉴가 화면 안에 열려야 한다")
-            self.fail(where + " 메뉴", page.evaluate("""() => [...document.querySelectorAll('.toc > li > a, .side-foot button')]
+            self.fail(where + " 메뉴", page.evaluate("""() => [...document.querySelectorAll('.toc > li > a, .toc .sub a, .side-foot button')].filter(el => el.getBoundingClientRect().height)
                 .filter(el => el.getBoundingClientRect().height < 44).map(el => '누르기 작은 메뉴 항목 "' + el.textContent.trim().slice(0, 8) + '"')"""))
             # 상단 바: 모드 전환이 메뉴 안에 있음을 알 수 있고, 테마는 메뉴를 열지 않고 바꿀 수 있다
             self.expect(where, page.locator("#btn-menu").inner_text().startswith("메뉴"), "상단 바의 버튼 이름이 메뉴여야 한다")
@@ -397,16 +401,15 @@ class Run:
             if touch:
                 self.expect(where, not page.locator(".side-foot kbd").first.is_visible(), "터치 기기에는 단축키 안내가 보이면 안 된다")
             page.keyboard.press("Escape")
-            page.wait_for_timeout(250)
-            before = page.evaluate("() => [document.documentElement.getAttribute('data-theme'), getComputedStyle(document.body).backgroundColor].join()")
+            page.wait_for_function("() => getComputedStyle(document.querySelector('#side')).visibility === 'hidden'", timeout=3000)
+            before = page.evaluate("() => getComputedStyle(document.body).backgroundColor")
             label = page.locator("#btn-theme-top").inner_text()
             page.locator("#btn-theme-top").click()
-            after = page.evaluate("() => [document.documentElement.getAttribute('data-theme'), getComputedStyle(document.body).backgroundColor].join()")
-            self.expect(where, before != after and label != page.locator("#btn-theme-top").inner_text(), "상단 바의 테마 버튼이 테마와 제 이름을 바꿔야 한다")
+            after = page.evaluate("() => getComputedStyle(document.body).backgroundColor")
+            self.expect(where, before != after and label != page.locator("#btn-theme-top").inner_text(), "상단 바의 테마 버튼이 바탕색과 제 이름을 바꿔야 한다 (%s -> %s)" % (before, after))
             page.locator("#btn-theme-top").click()
             page.evaluate("() => { try { localStorage.removeItem('gills-report-theme') } catch (e) {} document.documentElement.removeAttribute('data-theme') }")
-            page.locator("#btn-menu").click()
-            page.wait_for_timeout(250)
+            open_menu(page)
         page.locator(".toc > li:nth-child(2) > a").click()
         page.wait_for_timeout(300)
         self.expect(where, page.locator(".chapter.active").get_attribute("id") == "ch-2", "메뉴에서 챕터를 고르면 그 챕터로 가야 한다")
@@ -422,7 +425,7 @@ class Run:
             page.locator(link).first.click()
             page.wait_for_timeout(300)
             top = page.evaluate("id => document.getElementById(id).getBoundingClientRect().top", target[1:])
-            bar = page.evaluate("() => { const m = document.querySelector('.menu'); const r = m.getBoundingClientRect(); return r.height ? r.bottom : 0; }")
+            bar = page.evaluate("() => document.querySelector('.topbar').getBoundingClientRect().bottom")
             self.expect(where, bar - 1 <= top <= options["viewport"]["height"], "%s로 이동하면 대상이 보여야 한다 (위치 %d, 상단 바 %d)" % (kind, top, bar))
             page.go_back()
             page.wait_for_timeout(200)
@@ -459,7 +462,7 @@ class Run:
         page.emulate_media(media="print")
         printed = page.evaluate("""() => ({
             hidden: [...document.querySelectorAll('.chapter')].filter(c => getComputedStyle(c).display === 'none').length,
-            chrome: [...document.querySelectorAll('.side, .menu, .pager, .present-bar')].filter(e => getComputedStyle(e).display !== 'none').length,
+            chrome: [...document.querySelectorAll('.side, .topbar, .pager, .present-bar')].filter(e => getComputedStyle(e).display !== 'none').length,
             clipped: [...document.querySelectorAll('.scroll')].filter(e => getComputedStyle(e).overflowX !== 'visible').length,
             wide: document.documentElement.scrollWidth - document.documentElement.clientWidth })""")
         self.expect(where + " 인쇄", printed["hidden"] == 0, "인쇄에서는 모든 챕터가 보여야 한다")
