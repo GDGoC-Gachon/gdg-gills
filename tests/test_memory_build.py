@@ -113,8 +113,8 @@ BROKEN = {
     "4지선다 보기 부족": lambda d: tab(d, "term").update(items=tab(d, "term")["items"][:3]),
     "펼칠 내용 없음": lambda d: tab(d, "essay")["items"].__setitem__(0, {"unit": "6", "title": "문제", "source": "자료"}),
     "굵게 표시": lambda d: tab(d, "card")["items"][0].update(q="**굵게** 쓴 질문은?"),
-    "가운뎃점": lambda d: tab(d, "trap")["items"][0].update(text="가·나"),
-    "em dash": lambda d: tab(d, "trap")["items"][0].update(text="가 — 나"),
+    "가운뎃점": lambda d: tab(d, "trap")["items"][0].update(text="가\u00b7나"),
+    "em dash": lambda d: tab(d, "trap")["items"][0].update(text="가 \u2014 나"),
     "course 없음": lambda d: d["meta"].pop("course"),
 }
 
@@ -151,7 +151,7 @@ def test_scripts_do_not_crash_on_a_console_that_cannot_print_the_text(tmp_path):
 def test_template_has_no_banned_characters():
     for path in [SKILL / "SKILL.md", *SKILL.glob("references/*.md"), *SKILL.glob("assets/*"), *SKILL.glob("scripts/*.py")]:
         text = path.read_text(encoding="utf-8")
-        assert not re.search("[—―·ㆍ・]", text), path.name
+        assert not re.search("[\u2014\u2015\u00b7\u318d\u30fb]", text), path.name
 
 
 def deck_block(out):
