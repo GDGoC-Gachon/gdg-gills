@@ -26,8 +26,13 @@ def main():
     m = re.search(r'<script id="deck" type="application/json">(.*?)</script>', h, re.S)
     if not m:
         sys.exit("deck 블록 없음")
-    d = json.loads(m.group(1))
+    try:
+        d = json.loads(m.group(1))
+    except json.JSONDecodeError as e:
+        sys.exit(f"deck 블록 JSON 파싱 실패: {e}. 항목에 </script>가 그대로 들어 있으면 블록이 중간에 끊긴다(build.py로 다시 빌드할 것)")
     errs, warns = [], []
+    # build.py는 <를 <로 바꿔 넣는다. 그대로 남은 <는 손으로 고친 흔적이고 <!--나 <script와 만나면 페이지가 하얗게 뜬다.
+    if "<" in m.group(1): errs.append("덱 데이터에 이스케이프 안 된 <가 있음(\\u003c로 쓰거나 build.py로 다시 빌드할 것)")
     meta, units, tabs = d.get("meta") or {}, d.get("units") or [], d.get("tabs") or []
 
     if not meta.get("course"): errs.append("meta.course 없음")

@@ -315,11 +315,12 @@ document.addEventListener("keydown",function(e){
 function tabById(id){for(var i=0;i<TABS.length;i++)if(TABS[i].id===id)return TABS[i];return null}
 
 /* ---------- cards: 카드 ---------- */
-function cardsOf(tab,deck){
-  var out=[];
+/* decks: decks가 없을 때의 기본 묶음까지 채운 목록. 항목에 deck이 없으면 그 첫 묶음에 속한다 */
+function cardsOf(tab,deck,decks){
+  var out=[],first=decks[0].id;
   function push(o,key){o.id=tab.id+":"+deck.id+":"+hash(key);out.push(o)}
   var from=deck.from,srcTab=from?tabById(from):null,srcDeck=null;
-  if(from&&!srcTab)(tab.decks||[]).forEach(function(d){if(d.id===from)srcDeck=d});
+  if(from&&!srcTab)decks.forEach(function(d){if(d.id===from)srcDeck=d});
   if(srcTab&&srcTab.type==="index"){
     (srcTab.items||[]).forEach(function(x){
       var o={unit:x.unit,star:x.star?1:0,source:x.source};
@@ -330,7 +331,7 @@ function cardsOf(tab,deck){
   }else{
     var did=srcDeck?srcDeck.id:deck.id;
     (tab.items||[]).forEach(function(x){
-      if((x.deck||((tab.decks||[])[0]||{}).id)!==did)return;
+      if((x.deck||first)!==did)return;
       var o={unit:x.unit,q:x.q,a:String(x.a),code:x.code,lang:x.lang,why:x.why,star:x.star?1:0,source:x.source};
       if(deck.reverse&&!o.code){var t=o.q;o.q=o.a;o.a=t}
       push(o,x.q+(x.code||""));
@@ -340,7 +341,7 @@ function cardsOf(tab,deck){
 }
 function setupCards(tab,sec){
   var decks=(tab.decks&&tab.decks.length?tab.decks:[{id:"all",label:tab.label}]);
-  var pool={};decks.forEach(function(d){pool[d.id]=cardsOf(tab,d)});
+  var pool={};decks.forEach(function(d){pool[d.id]=cardsOf(tab,d,decks)});
   var hasStar=decks.some(function(d){return pool[d.id].some(function(c){return c.star})});
   sec.innerHTML='<div class="seg"></div><div class="scroll"></div><div class="tog"></div><div class="card"></div><div class="cb"></div>';
   var eSeg=sec.querySelector(".seg"),eCh=sec.querySelector(".scroll"),eTog=sec.querySelector(".tog"),box=sec.querySelector(".card"),btn=sec.querySelector(".cb");

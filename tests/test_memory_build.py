@@ -152,3 +152,26 @@ def test_template_has_no_banned_characters():
     for path in [SKILL / "SKILL.md", *SKILL.glob("references/*.md"), *SKILL.glob("assets/*"), *SKILL.glob("scripts/*.py")]:
         text = path.read_text(encoding="utf-8")
         assert not re.search("[—―·ㆍ・]", text), path.name
+
+
+def deck_block(out):
+    return re.search(r'<script id="deck" type="application/json">(.*?)</script>', out.read_text(encoding="utf-8"), re.S).group(1)
+
+
+@pytest.mark.parametrize("text", ["<!-- <script>", "</script>", "a < b"])
+def test_build_escapes_every_less_than_sign(tmp_path, text):
+    deck = copy.deepcopy(EXAMPLE)
+    tab(deck, "card")["items"][5]["code"] = "x;\n" + text
+    r, out = build(tmp_path, deck)
+    assert r.returncode == 0
+    assert "<" not in deck_block(out)
+    assert tab(embedded(out), "card")["items"][5]["code"] == "x;\n" + text
+    assert run("verify.py", out).returncode == 0
+
+
+def test_verify_rejects_a_hand_edited_block_with_a_raw_less_than_sign(tmp_path):
+    r, out = build(tmp_path, EXAMPLE)
+    page = out.read_text(encoding="utf-8")
+    out.write_text(page.replace("FCFS", "F<CFS", 1), encoding="utf-8")
+    v = run("verify.py", out)
+    assert v.returncode == 1 and "이스케이프 안 된 <" in v.stdout

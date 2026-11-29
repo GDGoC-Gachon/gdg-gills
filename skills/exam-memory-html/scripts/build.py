@@ -63,7 +63,8 @@ def main():
             if isinstance(it, dict) and isinstance(it.get("code"), str):
                 it["code"] = it["code"].replace("\t", "    ").strip("\n")
 
-    data = json.dumps(deck, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+    # JSON에서 <는 문자열 안에만 나온다. 전부 이스케이프해 두면 항목에 </script>나 <!-- <script>가 있어도 블록이 끊기지 않는다.
+    data = json.dumps(deck, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
     s = open(TEMPLATE, encoding="utf-8").read()
     s, n = re.subn(r'(<script id="deck" type="application/json">)(.*?)(</script>)',
                    lambda m: m.group(1) + "\n" + data + "\n" + m.group(3), s, count=1, flags=re.S)
