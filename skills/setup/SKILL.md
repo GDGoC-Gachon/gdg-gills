@@ -39,6 +39,7 @@ description: 시험 공부를 처음 시작하거나 시험 공지와 자료가 
 | 답을 떠올려 보기, 단계별 힌트 받기 | `g-agentic-learning` |
 | 직전 설명에서 막힌 부분 다시 이해하기 | `g-wait-what` |
 | 시험일까지 매일 복습하기 | `g-mastery-loop` |
+| 휴대폰으로 외울 암기 카드 파일 만들기 | `g-exam-memory-html` |
 | 오프라인 문제은행 만들기 | `g-exam-quizbank-html` |
 | AI에 할 공부 요청 다듬기 | `g-smarter-prompt` |
 

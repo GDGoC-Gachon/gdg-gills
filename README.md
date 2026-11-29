@@ -70,6 +70,12 @@ uvx --from git+https://github.com/GDGoC-Gachon/gdg-gills gills init
 
 > 첨부한 자료로 퀴즈를 내줘. 한 번에 한 문제씩 내고, 내가 답하기 전에는 정답을 보여주지 마.
 
+### [`exam-memory-html`](skills/exam-memory-html/SKILL.md)
+
+학습 자료를 휴대폰으로 외울 수 있는 HTML 파일 하나로 만듭니다. 시험 형식에 맞춰 탭을 고릅니다: 가리고 떠올리는 카드, 4지선다, 칸을 가린 비교표, 먼저 써 보는 서술과 코드, 함정 목록, 용어 사전. 아는 카드를 기억해 모르는 것만 다시 돌릴 수 있습니다. 파일은 스크립트가 고정 템플릿으로 만드므로 Python이 필요합니다(표준 라이브러리만 씁니다). 점수를 매기는 모의시험은 `exam-quizbank-html`을 씁니다.
+
+> 첨부한 노트로 휴대폰에서 볼 암기용 HTML을 만들어줘. 시험은 단답이 대부분이고 서술이 한두 문제 나와.
+
 ### [`exam-quizbank-html`](skills/exam-quizbank-html/SKILL.md)
 
 학습 자료와 시험 공지를 첨부하고 다음처럼 요청합니다. 객관식, 빈칸, 단답형, OX 문항을 만들고 출처와 해설을 붙입니다. 결과물은 인터넷 없이 열 수 있는 HTML 파일 하나입니다.

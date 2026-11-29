@@ -1,0 +1,67 @@
+{
+  "meta": {
+    "course": "운영체제",
+    "exam": "예시 시험",
+    "scope": "5~6장",
+    "format": "단답 위주, 서술 1, 코드 읽기 1",
+    "note": "형식을 보여 주려고 만든 예시입니다. 실제 덱에서는 source에 자료의 쪽이나 절을 적습니다.",
+    "sources": ["예시 자료"],
+    "lang": "c"
+  },
+  "units": [
+    {"id": "5", "label": "5장", "title": "CPU 스케줄링"},
+    {"id": "6", "label": "6장", "title": "동기화와 교착 상태"}
+  ],
+  "tabs": [
+    {
+      "id": "card", "type": "cards", "label": "카드",
+      "decks": [
+        {"id": "short", "label": "단답"},
+        {"id": "code", "label": "코드"},
+        {"id": "abbr", "label": "약어 풀이", "from": "term", "style": "term"},
+        {"id": "mc", "label": "4지선다", "from": "term", "reverse": true, "mc": true}
+      ],
+      "items": [
+        {"deck": "short", "unit": "5", "q": "준비 큐에 먼저 도착한 순서대로 CPU를 주는 스케줄링은?", "a": "FCFS", "star": 1, "source": "예시 자료 5장 p.14"},
+        {"deck": "short", "unit": "5", "q": "긴 작업 뒤에 짧은 작업들이 줄지어 기다리게 되는 현상은?", "a": "호위 효과", "why": "FCFS에서 CPU를 오래 쓰는 프로세스가 먼저 오면 생김", "source": "예시 자료 5장 p.15"},
+        {"deck": "short", "unit": "5", "q": "우선순위가 낮은 프로세스가 끝없이 기다리는 문제와 그 해결책은?", "a": "기아, 에이징", "why": "에이징은 기다린 시간에 따라 우선순위를 올려 주는 방법", "source": "예시 자료 5장 p.22"},
+        {"deck": "short", "unit": "6", "q": "둘 이상의 프로세스가 동시에 들어가면 안 되는 코드 구간은?", "a": "임계 구역", "star": 1, "source": "예시 자료 6장 p.4"},
+        {"deck": "short", "unit": "6", "q": "교착 상태의 네 가지 필요조건은?", "a": "상호 배제, 점유와 대기, 비선점, 환형 대기", "source": "예시 자료 6장 p.31"},
+        {"deck": "code", "unit": "6", "q": "출력은?", "code": "int a = 3;\nint *p = &a;\n*p += 2;\nprintf(\"%d\\n\", a);", "a": "5", "why": "`p`가 `a`를 가리키므로 `*p`에 더한 값이 `a`에 반영됨", "source": "예시 자료 6장 예제 3"},
+        {"deck": "code", "unit": "6", "q": "임계 구역을 지키려면 빈칸에 들어갈 호출은?", "code": "pthread_mutex_lock(&m);\ncount++;\n____________________;", "a": "pthread_mutex_unlock(&m)", "why": "잠근 뮤텍스는 임계 구역을 나오며 풀어야 다른 스레드가 들어올 수 있음", "source": "예시 자료 6장 예제 5"}
+      ]
+    },
+    {
+      "id": "term", "type": "index", "label": "약어",
+      "items": [
+        {"unit": "5", "term": "FCFS", "full": "First Come First Served", "desc": "먼저 온 순서대로 처리하는 비선점형 스케줄링", "source": "예시 자료 5장 p.14"},
+        {"unit": "5", "term": "SJF", "full": "Shortest Job First", "desc": "CPU 사용 시간이 가장 짧은 작업부터 처리하는 스케줄링", "source": "예시 자료 5장 p.17"},
+        {"unit": "5", "term": "RR", "full": "Round Robin", "desc": "시간 할당량만큼씩 돌아가며 CPU를 주는 선점형 스케줄링", "source": "예시 자료 5장 p.20"},
+        {"unit": "5", "term": "SRTF", "full": "Shortest Remaining Time First", "desc": "남은 시간이 가장 짧은 작업에 CPU를 주는 선점형 스케줄링", "source": "예시 자료 5장 p.19"},
+        {"unit": "6", "term": "Mutex", "full": "Mutual Exclusion", "desc": "한 번에 하나만 임계 구역에 들어가게 하는 잠금", "source": "예시 자료 6장 p.9"}
+      ]
+    },
+    {
+      "id": "table", "type": "table", "label": "비교",
+      "items": [
+        {"unit": "5", "title": "선점형과 비선점형 스케줄링", "head": ["구분", "선점형", "비선점형"], "rows": [["CPU 회수", "실행 중에도 가능", "스스로 내놓을 때까지 불가능"], ["예", "RR, SRTF", "FCFS, SJF"], ["응답 시간", "짧음", "길어질 수 있음"]], "source": "예시 자료 5장 p.9"},
+        {"unit": "6", "title": "뮤텍스와 세마포어", "head": ["구분", "뮤텍스", "세마포어"], "rows": [["값의 범위", "잠김과 풀림 두 상태", "0 이상의 정수"], ["동시에 들어가는 수", "1개", "정한 개수만큼"]], "source": "예시 자료 6장 p.12"}
+      ]
+    },
+    {
+      "id": "essay", "type": "open", "label": "서술",
+      "items": [
+        {"unit": "6", "title": "교착 상태가 생기는 네 가지 조건을 설명하시오.", "steps": ["상호 배제: 자원을 한 번에 한 프로세스만 사용함", "점유와 대기: 자원을 가진 채로 다른 자원을 기다림", "비선점: 다른 프로세스가 가진 자원을 강제로 빼앗지 못함", "환형 대기: 기다리는 관계가 원을 이룸"], "notes": ["네 조건이 모두 성립해야 교착 상태가 생김", "하나만 깨도 예방할 수 있음"], "source": "예시 자료 6장 p.31"},
+        {"unit": "6", "title": "아래 선언을 쓰는 스레드 여러 개가 count를 안전하게 1 늘리는 함수 add를 쓰시오.", "given": "int count = 0;\npthread_mutex_t m;", "code": "void add(void) {\n    pthread_mutex_lock(&m);\n    count++;\n    pthread_mutex_unlock(&m);\n}", "notes": ["lock과 unlock이 짝을 이루는지", "임계 구역에 `count++`만 들어 있는지"], "source": "예시 자료 6장 예제 5"}
+      ]
+    },
+    {
+      "id": "trap", "type": "list", "label": "함정",
+      "items": [
+        {"unit": "5", "text": "SJF는 평균 대기 시간이 최소지만 다음 CPU 사용 시간을 미리 알 수 없어 그대로는 구현하지 못함", "source": "예시 자료 5장 p.18"},
+        {"unit": "5", "text": "RR에서 시간 할당량을 아주 크게 잡으면 FCFS와 같아짐", "source": "예시 자료 5장 p.21"},
+        {"unit": "6", "text": "교착 상태의 네 조건은 필요조건임. 넷이 성립한다고 반드시 교착 상태인 것은 아님", "source": "예시 자료 6장 p.32"}
+      ]
+    }
+  ]
+}
