@@ -2,6 +2,7 @@ import getpass
 import json
 import os
 import shutil
+import stat
 import subprocess
 from pathlib import Path
 
@@ -56,20 +57,37 @@ def read_json(path: Path) -> dict:
 
 def write_json(path: Path, data: dict) -> None:
     # 쓰다가 멈춰도 원래 파일이 깨지지 않게 임시 파일에 쓴 뒤 바꿔 끼운다.
+    # 키가 들어가는 파일이므로 새로 만들 때는 본인만 읽게(0600) 하고, 이미 있던 파일의 권한은 그대로 둔다.
     path.parent.mkdir(parents=True, exist_ok=True)
+    mode = stat.S_IMODE(path.stat().st_mode) if path.exists() else 0o600
     tmp = path.with_name(path.name + ".gills-tmp")
-    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="")
+    tmp.unlink(missing_ok=True)
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8", newline="") as f:
+        f.write(json.dumps(data, ensure_ascii=False, indent=2) + "\n")
+    os.chmod(tmp, mode)
     os.replace(tmp, path)
 
 
-def ignore_settings(target: Path) -> Path | None:
+def git_repo(target: Path) -> str | None:
     git = shutil.which("git")
     if not git or run([git, "-C", str(target), "rev-parse", "--is-inside-work-tree"]).returncode != 0:
         return None
+    return git
+
+
+def is_tracked(git: str, target: Path) -> bool:
+    # 이미 커밋된 파일은 .gitignore에 넣어도 계속 추적되어, 키를 적으면 다음 커밋에 실려 나간다.
+    return run([git, "-C", str(target), "ls-files", "--error-unmatch", "--", SETTINGS.as_posix()]).returncode == 0
+
+
+def ignore_settings(git: str, target: Path) -> Path | None:
     if run([git, "-C", str(target), "check-ignore", "-q", SETTINGS.as_posix()]).returncode == 0:
         return None
     path = target / ".gitignore"
     text = path.read_text(encoding="utf-8", newline="") if path.exists() else ""
+    if SETTINGS.as_posix() in (line.strip() for line in text.splitlines()):
+        return None
     nl = "\r\n" if "\r\n" in text else "\n"
     if text and not text.endswith(("\n", "\r")):
         text += nl
@@ -80,32 +98,42 @@ def ignore_settings(target: Path) -> Path | None:
 def setup_claude(target: Path, key: str) -> None:
     settings_path = target / SETTINGS
     config_path = claude_config()
-    # 둘 다 먼저 읽어서, 하나라도 깨져 있으면 아무것도 쓰지 않고 끝낸다.
+    # 검사를 모두 마친 뒤에 쓴다. 하나라도 걸리면 아무것도 쓰지 않고 끝낸다.
     settings = read_json(settings_path)
     config = read_json(config_path)
 
     env = settings.setdefault("env", {})
     if not isinstance(env, dict):
         raise SystemExit(f"env가 객체가 아니어서 고치지 않았다: {settings_path}")
+    responses = config.setdefault("customApiKeyResponses", {})
+    if not isinstance(responses, dict):
+        raise SystemExit(f"customApiKeyResponses가 객체가 아니어서 고치지 않았다: {config_path}")
+    approved = responses.setdefault("approved", [])
+    if not isinstance(approved, list) or not isinstance(responses.get("rejected", []), list):
+        raise SystemExit(f"customApiKeyResponses의 approved, rejected가 배열이 아니어서 고치지 않았다: {config_path}")
+    git = git_repo(target)
+    if git and is_tracked(git, target):
+        raise SystemExit(
+            f"{SETTINGS.as_posix()}이 git에 이미 올라가 있어 키를 적지 않았다. 적으면 다음 커밋에 키가 실려 나간다.\n"
+            f"이 폴더에서 git rm --cached {SETTINGS.as_posix()} 를 실행해 커밋한 뒤 다시 실행한다."
+        )
+
+    # 키보다 .gitignore를 먼저 쓴다. 도중에 멈춰도 키만 있고 무시 설정은 없는 상태가 생기지 않는다.
+    if git and (ignored := ignore_settings(git, target)):
+        print(f"claude: git에 올라가지 않게 추가 {ignored}")
+
     env["ANTHROPIC_API_KEY"] = key
     write_json(settings_path, settings)
     print(f"claude: 키 기록 {settings_path}")
 
     config["hasCompletedOnboarding"] = True
-    responses = config.setdefault("customApiKeyResponses", {})
-    if not isinstance(responses, dict):
-        raise SystemExit(f"customApiKeyResponses가 객체가 아니어서 고치지 않았다: {config_path}")
     tail = key[-20:]
-    approved = responses.setdefault("approved", [])
     if tail not in approved:
         approved.append(tail)
     if tail in responses.get("rejected", []):
         responses["rejected"] = [k for k in responses["rejected"] if k != tail]
     write_json(config_path, config)
     print(f"claude: 첫 실행 안내를 건너뛰고 이 키의 사용을 미리 승인했다 {config_path}")
-
-    if ignored := ignore_settings(target):
-        print(f"claude: git에 올라가지 않게 추가 {ignored}")
 
 
 def setup_codex(exe: str, key: str, force: bool) -> None:

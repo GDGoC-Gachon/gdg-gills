@@ -1,4 +1,6 @@
 import json
+import os
+import stat
 import subprocess
 from pathlib import Path
 
@@ -16,6 +18,16 @@ def env(tmp_path, monkeypatch):
     (target / ".claude/skills/g-demo").mkdir(parents=True)
     home = tmp_path / "home"
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(home))
+    # 실제 git을 부르므로 테스트를 돌리는 사람의 전역 git 설정(전역 제외 파일 등)이 섞이지 않게 떼어 놓는다.
+    empty = tmp_path / "gitconfig"
+    empty.write_text("", encoding="utf-8")
+    (tmp_path / "xdg").mkdir()
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(empty))
+    monkeypatch.setenv("GIT_CONFIG_SYSTEM", os.devnull)
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg"))
+    monkeypatch.setenv("HOME", str(tmp_path / "xdg"))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path / "xdg"))
     monkeypatch.setattr(br.shutil, "which", lambda name: "git" if name == "git" else f"/bin/{name}")
     calls: list[list[str]] = []
     state = {"status": "Not logged in", "check_rc": 0}
@@ -170,3 +182,130 @@ def test_failed_check_exits_nonzero(env):
     key(OPENAI_KEY)
     with pytest.raises(SystemExit, match="시험 실행"):
         br.bridge(target)
+
+
+# ---------- 리뷰 지적 회귀 ----------
+
+def test_git_runs_without_the_users_global_config(env):
+    target, _, _, _, _ = env
+    git_init(target)
+    out = subprocess.run(["git", "-C", str(target), "config", "--global", "--list"], capture_output=True, text=True)
+    assert out.stdout.strip() == ""
+    excludes = subprocess.run(["git", "-C", str(target), "config", "core.excludesFile"], capture_output=True, text=True)
+    assert excludes.stdout.strip() == ""
+
+
+def test_claude_stops_when_settings_file_is_already_tracked(env):
+    target, config, calls, _, key = env
+    git_init(target)
+    settings = target / br.SETTINGS
+    settings.write_text('{"permissions": {}}', encoding="utf-8")
+    subprocess.run(["git", "-C", str(target), "add", "-f", br.SETTINGS.as_posix()], check=True)
+    key(CLAUDE_KEY)
+    for _ in range(2):
+        with pytest.raises(SystemExit, match="git rm --cached"):
+            br.bridge(target)
+    assert settings.read_text(encoding="utf-8") == '{"permissions": {}}'
+    assert not config.exists()
+    assert not (target / ".gitignore").exists()
+    assert calls == []
+
+
+def test_claude_tracked_file_works_after_untracking(env):
+    target, _, _, _, key = env
+    git_init(target)
+    settings = target / br.SETTINGS
+    settings.write_text("{}", encoding="utf-8")
+    subprocess.run(["git", "-C", str(target), "add", "-f", br.SETTINGS.as_posix()], check=True)
+    subprocess.run(["git", "-C", str(target), "rm", "-q", "--cached", br.SETTINGS.as_posix()], check=True)
+    key(CLAUDE_KEY)
+    br.bridge(target)
+    assert json.loads(settings.read_text(encoding="utf-8"))["env"]["ANTHROPIC_API_KEY"] == CLAUDE_KEY
+    assert (target / ".gitignore").read_text(encoding="utf-8") == ".claude/settings.local.json\n"
+    status = subprocess.run(["git", "-C", str(target), "status", "--porcelain", "--", br.SETTINGS.as_posix()], capture_output=True, text=True)
+    assert "??" not in status.stdout
+
+
+def test_claude_gitignore_line_is_not_repeated_even_if_git_does_not_report_ignored(env, monkeypatch):
+    target, _, _, _, key = env
+    git_init(target)
+    (target / ".gitignore").write_text(".claude/settings.local.json\n", encoding="utf-8")
+    real = br.run
+
+    def never_ignored(args, **kwargs):
+        if "check-ignore" in args:
+            return subprocess.CompletedProcess(args, 1, "", "")
+        return real(args, **kwargs)
+
+    monkeypatch.setattr(br, "run", never_ignored)
+    key(CLAUDE_KEY)
+    br.bridge(target)
+    br.bridge(target)
+    assert (target / ".gitignore").read_text(encoding="utf-8") == ".claude/settings.local.json\n"
+
+
+@pytest.mark.parametrize("responses", [["x"], "x", {"approved": "x"}, {"rejected": "x"}])
+def test_claude_writes_nothing_when_config_shape_is_wrong(env, responses):
+    target, config, calls, _, key = env
+    git_init(target)
+    config.parent.mkdir(parents=True)
+    before = json.dumps({"customApiKeyResponses": responses})
+    config.write_text(before, encoding="utf-8")
+    key(CLAUDE_KEY)
+    with pytest.raises(SystemExit, match="customApiKeyResponses"):
+        br.bridge(target)
+    assert not (target / br.SETTINGS).exists()
+    assert not (target / ".gitignore").exists()
+    assert config.read_text(encoding="utf-8") == before
+    assert calls == []
+
+
+def test_claude_gitignore_is_written_before_the_key(env, monkeypatch):
+    target, config, _, _, key = env
+    git_init(target)
+
+    def fail(path, data):
+        raise OSError("디스크가 가득 찼다")
+
+    monkeypatch.setattr(br, "write_json", fail)
+    key(CLAUDE_KEY)
+    with pytest.raises(OSError):
+        br.bridge(target)
+    assert (target / ".gitignore").read_text(encoding="utf-8") == ".claude/settings.local.json\n"
+    assert not (target / br.SETTINGS).exists() and not config.exists()
+
+
+def mode(path):
+    return stat.S_IMODE(path.stat().st_mode)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows에는 POSIX 파일 권한이 없다")
+def test_claude_new_files_are_private_and_existing_modes_are_kept(env):
+    target, config, _, _, key = env
+    key(CLAUDE_KEY)
+    br.bridge(target)
+    assert mode(target / br.SETTINGS) == 0o600 and mode(config) == 0o600
+
+    os.chmod(config, 0o600)
+    os.chmod(target / br.SETTINGS, 0o640)
+    br.bridge(target)
+    assert mode(config) == 0o600 and mode(target / br.SETTINGS) == 0o640
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows에는 POSIX 파일 권한이 없다")
+def test_write_json_does_not_reuse_a_stale_temp_file_with_loose_mode(tmp_path):
+    path = tmp_path / "a.json"
+    stale = tmp_path / "a.json.gills-tmp"
+    stale.write_text("old", encoding="utf-8")
+    os.chmod(stale, 0o666)
+    br.write_json(path, {"k": 1})
+    assert mode(path) == 0o600 and json.loads(path.read_text(encoding="utf-8")) == {"k": 1}
+    assert not stale.exists()
+
+
+def test_write_json_keeps_content_and_replaces_atomically(tmp_path):
+    path = tmp_path / "dir" / "a.json"
+    br.write_json(path, {"가": "나"})
+    br.write_json(path, {"가": "다"})
+    assert json.loads(path.read_text(encoding="utf-8")) == {"가": "다"}
+    assert [p.name for p in path.parent.iterdir()] == ["a.json"]

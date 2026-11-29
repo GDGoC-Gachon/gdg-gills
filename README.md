@@ -70,6 +70,8 @@ uvx --from git+https://github.com/GDGoC-Gachon/gdg-gills gills bridge
 
 - Codex에 이미 로그인되어 있으면 덮어쓰지 않고 멈춥니다. 바꾸려면 `gills bridge --force`로 실행합니다.
 - Claude Code를 처음 실행하면 폴더 신뢰 화면이 나옵니다. "Yes, I trust this folder"를 고릅니다.
+- `.claude/settings.local.json`이 이미 git에 올라가 있는 저장소에서는 키를 적지 않고 멈춥니다. `.gitignore`에 넣어도 계속 추적되어 키가 커밋에 실려 나가기 때문입니다. 안내대로 `git rm --cached .claude/settings.local.json`을 실행해 커밋한 뒤 다시 실행합니다.
+- 키가 들어가는 파일은 새로 만들 때 본인만 읽을 수 있게(0600) 만듭니다. 이미 있던 파일의 권한은 바꾸지 않습니다.
 
 ### 키 지우기
 
