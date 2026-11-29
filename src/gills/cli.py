@@ -3,6 +3,7 @@ from importlib.resources import files
 from pathlib import Path
 
 from gills.adapters import AGENT_DIRS, install, prune
+from gills.bridge import bridge
 from gills.context import write_block
 
 
@@ -45,5 +46,11 @@ def main() -> None:
     p_init = sub.add_parser("init", help="대상 프로젝트에 스킬을 설치한다")
     p_init.add_argument("target", nargs="?", default=".", type=Path)
     p_init.add_argument("--agent", type=parse_agents, default=list(AGENT_DIRS))
+    p_bridge = sub.add_parser("bridge", help="받은 API 키로 Claude Code나 Codex를 바로 쓰게 설정한다")
+    p_bridge.add_argument("target", nargs="?", default=".", type=Path)
+    p_bridge.add_argument("--force", action="store_true", help="Codex에 이미 로그인되어 있어도 덮어쓴다")
     args = parser.parse_args()
-    init(args.target, args.agent)
+    if args.command == "bridge":
+        bridge(args.target, args.force)
+    else:
+        init(args.target, args.agent)

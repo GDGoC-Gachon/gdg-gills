@@ -110,6 +110,37 @@ uvx --from git+https://github.com/GDGoC-Gachon/gdg-gills gills init
 
 외부 저장소에서 가져온 스킬은 폴더 안에 원본 `LICENSE`를 두고, `SKILL.md` 끝에 원본 출처를 적습니다.
 
+## 받은 API 키로 바로 쓰기
+
+Claude Code나 Codex 구독이 없어도, 운영진에게 받은 API 키가 있으면 `gills bridge`로 설정해 바로 쓸 수 있습니다. `gills init`을 실행한 폴더에서 실행합니다.
+
+```bash
+uvx --from git+https://github.com/GDGoC-Gachon/gdg-gills gills bridge
+```
+
+키를 붙여 넣으면 화면에는 보이지 않습니다. 키 앞부분을 보고 에이전트를 고릅니다.
+
+| 키 | 에이전트 | 하는 일 |
+|---|---|---|
+| `sk-ant-`로 시작 | Claude Code | 프로젝트의 `.claude/settings.local.json`에 키를 적고, `~/.claude.json`에 첫 실행 안내 완료와 이 키의 사용 승인을 적습니다. git 저장소라면 `.claude/settings.local.json`을 `.gitignore`에 넣습니다 |
+| 그 밖의 `sk-`로 시작 | Codex | `codex login --with-api-key`로 키를 저장합니다. 이 컴퓨터의 Codex 전체에 적용됩니다 |
+
+설정이 끝나면 에이전트를 한 번 시험 실행해 키가 동작하는지 알려 줍니다.
+
+- Codex에 이미 로그인되어 있으면 덮어쓰지 않고 멈춥니다. 바꾸려면 `gills bridge --force`로 실행합니다.
+- Claude Code를 처음 실행하면 폴더 신뢰 화면이 나옵니다. "Yes, I trust this folder"를 고릅니다.
+- `.claude/settings.local.json`이 이미 git에 올라가 있는 저장소에서는 키를 적지 않고 멈춥니다. `.gitignore`에 넣어도 계속 추적되어 키가 커밋에 실려 나가기 때문입니다. 안내대로 `git rm --cached .claude/settings.local.json`을 실행해 커밋한 뒤 다시 실행합니다.
+- 키가 들어가는 파일은 새로 만들 때 본인만 읽을 수 있게(0600) 만듭니다. 이미 있던 파일의 권한은 바꾸지 않습니다.
+
+### 키 지우기
+
+행사가 끝나면 받은 키를 지웁니다.
+
+| 에이전트 | 지우는 방법 |
+|---|---|
+| Claude Code | 프로젝트의 `.claude/settings.local.json`에서 `ANTHROPIC_API_KEY` 줄을 지웁니다. 다른 설정이 없다면 파일을 지워도 됩니다 |
+| Codex | `codex logout`을 실행합니다 |
+
 ## 업데이트
 
 설치 명령에 `--refresh`를 붙여 다시 실행합니다. uv에 남아 있는 이전 버전 대신 최신 스킬을 받습니다.
