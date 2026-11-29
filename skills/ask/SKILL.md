@@ -16,6 +16,7 @@ description: 시험 공부 중 뭐부터 할지, 어떤 gills 학습 스킬을 �
 | 정답을 보기 전에 기억에서 꺼내 보기, 단계별 힌트 받기 | `g-agentic-learning` |
 | 방금 읽은 설명이나 풀이에서 막힌 한 대목 다시 이해하기 | `g-wait-what` |
 | 남은 기간 동안 매일 간격을 두고 복습하기 | `g-mastery-loop` |
+| 휴대폰으로 외울 암기 카드 파일 만들기 | `g-exam-memory-html` |
 | 시험 직전에 풀 문제 세트 만들기, 기존 문제은행 다시 만들기 | `g-exam-quizbank-html` |
 | AI에 보낼 공부 요청부터 구체화하기 | `g-smarter-prompt` |
 
