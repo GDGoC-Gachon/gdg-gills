@@ -18,19 +18,18 @@ GDGoC Gachon의 스킬을 프로젝트 단위로 Claude Code와 Codex에 설치�
 
 ## 빠른 설치
 
-설치에는 `git`과 `uv`가 필요합니다. 이 저장소는 비공개이므로 설치 명령을 실행하는 환경에서 저장소를 읽을 수 있도록 GitHub 인증이 되어 있어야 합니다. [uv 설치 방법](https://docs.astral.sh/uv/getting-started/installation/)
+설치에는 `git`과 `uv`가 필요합니다. [uv 설치 방법](https://docs.astral.sh/uv/getting-started/installation/)
 
 ### AI 에이전트에 맡기기
 
 스킬을 사용할 프로젝트에서 Claude Code나 Codex를 열고 아래 요청을 붙여넣습니다.
 
 ```text
-https://github.com/GDGoC-Gachon/gdg-gills 의 README를 읽고 현재 프로젝트에 스킬을 설치해줘.
-README의 설치 명령에 --agent 옵션을 붙여 지금 사용하는 에이전트에만 설치하고,
-설치한 스킬 이름과 호출 방법을 알려줘.
+https://raw.githubusercontent.com/GDGoC-Gachon/gdg-gills/main/INSTALL.md 를 읽고 그대로 따라 현재 프로젝트에 스킬을 설치해줘.
+저장소는 클론하지 말고 문서의 명령만 실행해줘.
 ```
 
-에이전트 세션에서 비공개 README를 열 수 있으면 URL과 설치 요청만 전달하면 됩니다. 링크에 접근할 수 없으면 아래 명령을 복사해 에이전트에 직접 전달합니다. 명령 실행에도 GitHub 인증과 네트워크 접근이 필요합니다.
+에이전트가 링크를 열지 못하면 아래 명령을 복사해 직접 전달합니다.
 
 ### 터미널에서 직접 설치하기
 
