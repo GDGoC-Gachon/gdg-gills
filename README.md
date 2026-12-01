@@ -29,7 +29,7 @@ https://raw.githubusercontent.com/GDGoC-Gachon/gdg-gills/main/INSTALL.md 를 읽
 저장소는 클론하지 말고 문서의 명령만 실행해줘.
 ```
 
-에이전트가 링크를 열지 못하면 아래 명령을 복사해 직접 전달합니다.
+에이전트가 링크를 열지 못하면 아래 명령에 지금 쓰는 에이전트의 `--agent` 옵션(`claude` 또는 `codex`)을 붙여 직접 전달합니다.
 
 ### 터미널에서 직접 설치하기
 
